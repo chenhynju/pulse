@@ -1,0 +1,121 @@
+import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { Worker, Job } from 'bullmq';
+import { PrismaService } from '../prisma/prisma.service';
+import { PROBE_CONCURRENCY, PROBE_QUEUE, redisConnection } from '../queue/queue.constants';
+import { probeHttp } from './http.prober';
+import type { ProbeOutcome, ProbeTargetSpec } from './prober.types';
+
+export interface ProbeJobData {
+  targetId: string;
+}
+
+@Injectable()
+export class ProbeProcessor implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger(ProbeProcessor.name);
+  private worker?: Worker<ProbeJobData>;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  onApplicationBootstrap() {
+    this.worker = new Worker<ProbeJobData>(
+      PROBE_QUEUE,
+      (job) => this.handle(job),
+      { connection: redisConnection(), concurrency: PROBE_CONCURRENCY },
+    );
+    this.worker.on('failed', (job, err) => {
+      this.logger.error(`probe job failed target=${job?.data?.targetId}: ${err.message}`);
+    });
+    this.logger.log(`ProbeProcessor started (concurrency=${PROBE_CONCURRENCY})`);
+  }
+
+  async onApplicationShutdown() {
+    await this.worker?.close();
+  }
+
+  private async handle(job: Job<ProbeJobData>): Promise<void> {
+    const { targetId } = job.data;
+
+    // 1) 短事务读取目标规格 + 维护窗口（RLS probe_maintenance 旁路）
+    const ctx = await this.loadTargetContext(targetId);
+    if (!ctx) {
+      this.logger.warn(`target ${targetId} vanished, skipping`);
+      return;
+    }
+    if (ctx.spec.status !== 'ACTIVE' || ctx.inMaintenance) {
+      return;
+    }
+
+    // 2) 事务外执行探测——HTTP 长尾延迟绝不能占用数据库连接
+    // 骨架仅实现 HTTP；TCP/DNS/TLS 下一轮以独立 prober 接入同一 outcome 契约
+    if (ctx.spec.type !== 'HTTP') {
+      this.logger.debug(`non-HTTP type=${ctx.spec.type} not yet implemented, skipping ${targetId}`);
+      return;
+    }
+    const outcome = await probeHttp(ctx.spec as ProbeTargetSpec);
+
+    // 3) 短事务写入时序结果 + 刷新 target 最近状态缓存
+    await this.persist(ctx.spec.organizationId, targetId, outcome);
+  }
+
+  private async loadTargetContext(targetId: string) {
+    return this.prisma.withProbeMaintenance(async (tx) => {
+      const spec = await tx.monitorTarget.findUnique({
+        where: { id: targetId },
+        select: {
+          id: true, type: true, endpoint: true, method: true, headers: true, body: true,
+          followRedirects: true, timeoutMs: true, expectedStatuses: true, expectedText: true,
+          status: true, organizationId: true,
+        },
+      });
+      if (!spec) return null;
+
+      const now = new Date();
+      const window = await tx.maintenanceWindow.findFirst({
+        where: {
+          organizationId: spec.organizationId,
+          startsAt: { lte: now },
+          endsAt: { gte: now },
+          OR: [{ targetId }, { targetId: null }],
+        },
+        select: { id: true },
+      });
+
+      return { spec, inMaintenance: window !== null };
+    });
+  }
+
+  private async persist(organizationId: string, targetId: string, o: ProbeOutcome): Promise<void> {
+    const at = new Date();
+    await this.prisma.withProbeMaintenance(async (tx) => {
+      await tx.probeResult.create({
+        data: {
+          time: at,
+          organizationId,
+          targetId,
+          ok: o.ok,
+          status: o.status,
+          httpStatus: o.httpStatus ?? undefined,
+          latencyMs: o.latencyMs ?? undefined,
+          dnsLookupMs: o.dnsLookupMs ?? undefined,
+          tcpConnectMs: o.tcpConnectMs ?? undefined,
+          tlsHandshakeMs: o.tlsHandshakeMs ?? undefined,
+          ttfbMs: o.ttfbMs ?? undefined,
+          errorCode: o.errorCode ?? undefined,
+          errorMessage: o.errorMessage ?? undefined,
+          resolvedAddress: o.resolvedAddress ?? undefined,
+          certExpiresAt: o.certExpiresAt ?? undefined,
+          region: process.env.PROBE_REGION ?? 'local',
+        },
+      });
+      await tx.monitorTarget.update({
+        where: { id: targetId },
+        data: {
+          lastCheckedAt: at,
+          lastStatus: o.status,
+          lastLatencyMs: o.latencyMs,
+          lastError: o.errorCode,
+        },
+      });
+    });
+  }
+}

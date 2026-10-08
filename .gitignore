@@ -1,0 +1,27 @@
+node_modules
+dist
+.next
+.env
+.trae/
+
+# Pulse worker: Prisma client 生成产物（schema 单一来源在 apps/api/prisma）
+apps/worker/src/generated/
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage
+.vite
+.turbo
+.uploads
+.pgdata*
+.uploads
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+*.tfvars
+!*.tfvars.example
+crash.log

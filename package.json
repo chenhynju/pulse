@@ -1,0 +1,25 @@
+{
+  "name": "pulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pulse: 多租户 HTTP/API 可用性监控与告警平台",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" run dev",
+    "dev:api": "pnpm --filter @pulse/api run dev",
+    "dev:web": "pnpm --filter @pulse/web run dev",
+    "dev:worker": "pnpm --filter @pulse/worker run dev",
+    "build": "pnpm -r run build",
+    "lint": "pnpm -r run lint",
+    "db:generate": "pnpm --filter @pulse/api exec prisma generate",
+    "db:migrate": "pnpm --filter @pulse/api exec prisma migrate dev",
+    "db:deploy": "pnpm --filter @pulse/api exec prisma migrate deploy",
+    "db:seed": "pnpm --filter @pulse/api exec ts-node prisma/seed.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
