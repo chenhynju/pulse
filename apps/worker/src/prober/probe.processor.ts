@@ -3,18 +3,32 @@ import { Worker, Job } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { PROBE_CONCURRENCY, PROBE_QUEUE, redisConnection } from '../queue/queue.constants';
 import { probeHttp } from './http.prober';
+import { probeTcp } from './tcp.prober';
+import { probeDns } from './dns.prober';
+import { probeTls } from './tls.prober';
+import { AlertEvaluatorService } from '../alerting/alert-evaluator.service';
 import type { ProbeOutcome, ProbeTargetSpec } from './prober.types';
 
 export interface ProbeJobData {
   targetId: string;
 }
 
+const PROBERS: Record<ProbeTargetSpec['type'], (t: ProbeTargetSpec) => Promise<ProbeOutcome>> = {
+  HTTP: probeHttp,
+  TCP: probeTcp,
+  DNS: probeDns,
+  TLS: probeTls,
+};
+
 @Injectable()
 export class ProbeProcessor implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(ProbeProcessor.name);
   private worker?: Worker<ProbeJobData>;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alerts: AlertEvaluatorService,
+  ) {}
 
   onApplicationBootstrap() {
     this.worker = new Worker<ProbeJobData>(
@@ -45,16 +59,15 @@ export class ProbeProcessor implements OnApplicationBootstrap, OnApplicationShut
       return;
     }
 
-    // 2) 事务外执行探测——HTTP 长尾延迟绝不能占用数据库连接
-    // 骨架仅实现 HTTP；TCP/DNS/TLS 下一轮以独立 prober 接入同一 outcome 契约
-    if (ctx.spec.type !== 'HTTP') {
-      this.logger.debug(`non-HTTP type=${ctx.spec.type} not yet implemented, skipping ${targetId}`);
-      return;
-    }
-    const outcome = await probeHttp(ctx.spec as ProbeTargetSpec);
+    // 2) 事务外执行探测——网络长尾延迟绝不能占用数据库连接
+    const prober = PROBERS[ctx.spec.type];
+    const outcome = await prober(ctx.spec as ProbeTargetSpec);
 
     // 3) 短事务写入时序结果 + 刷新 target 最近状态缓存
     await this.persist(ctx.spec.organizationId, targetId, outcome);
+
+    // 4) 规则评估（内部自带异常兜底，失败不影响探测主链路）
+    await this.alerts.evaluateOutcome(targetId, ctx.spec.organizationId, outcome);
   }
 
   private async loadTargetContext(targetId: string) {

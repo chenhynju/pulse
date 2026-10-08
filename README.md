@@ -98,10 +98,9 @@ docker compose up -d
 pnpm --filter @pulse/api exec prisma generate
 pnpm --filter @pulse/worker exec prisma generate --schema ../../api/prisma/schema.prisma
 
-# 4. Apply migrations, then convert mon_probe_result to a partitioned table
+# 4. Apply migrations (mon_probe_result is already partitioned in the baseline
+#    migration; reference DDL lives in apps/api/prisma/sql/probe_result_partitioning.sql)
 pnpm db:migrate
-#    create-only the monitor migration and replace the generated CREATE TABLE
-#    with apps/api/prisma/sql/probe_result_partitioning.sql, then apply
 
 # 5. Seed + enforce RLS
 pnpm db:seed
@@ -115,11 +114,12 @@ pnpm dev            # api :3001, web :3000, worker (no port)
 
 - [x] Repo re-platformed from TeamSpace; monitor schema + RLS policies in place
 - [x] Worker skeleton: BullMQ repeatable jobs per target, HTTP prober, partitioned writes
-- [ ] TCP / DNS / TLS-cert probers behind the same `ProbeOutcome` contract
+- [x] TCP / DNS / TLS-cert probers behind the same `ProbeOutcome` contract
+- [x] Rule engine: five rule types, dedupe + cooldown, notifier service
+- [x] API + web: target CRUD, live dashboard (Recharts)
 - [ ] Per-phase timing (DNS/TCP/TLS/TTFB) via undici diagnostics channel
-- [ ] Rule engine: five rule types, dedupe + cooldown, Outbox-based delivery
 - [ ] Slack / Email / Webhook dispatchers and incident auto-open/resolve
-- [ ] API + web: target CRUD, live dashboard (Recharts), public status page
+- [ ] Public status page
 - [ ] Grafana datasource + provisioned dashboard JSON (dual-track dashboards)
 - [ ] TimescaleDB hypertable migration + continuous aggregates (1m/5m/1h)
 

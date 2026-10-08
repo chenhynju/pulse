@@ -2,10 +2,9 @@
 -- Pulse: mon_probe_result 按月 RANGE 分区 DDL
 --
 -- 用法：
---   Prisma 不原生支持分区表。执行 `prisma migrate dev --create-only
---   --name add_monitor_domain` 生成迁移后，用本文件中「父表 + 分区」的
---   CREATE TABLE 语句替换迁移里 Prisma 生成的普通建表语句（列定义保持一致），
---   再 `prisma migrate dev` 应用。
+--   本文件是分区 DDL 的参考实现。基线迁移
+--   `20261008111458_pulse_init/migration.sql` 已内嵌同一套分区 DDL，
+--   全新部署直接 `pnpm db:migrate` 即可，无需手动替换。
 --
 -- 设计：
 --   - 父表 PARTITION BY RANGE ("time")，主键必须包含分区键：(time, id)
@@ -36,7 +35,7 @@ CREATE TABLE "mon_probe_result" (
     "error_code"       TEXT,
     "error_message"    TEXT,
     "resolved_address" TEXT,
-    "cert_expires_at"  TIMESTAMPTZ(3),
+    "cert_expires_at" TIMESTAMP(3),
     "region"           TEXT NOT NULL DEFAULT 'local',
     CONSTRAINT "mon_probe_result_pkey" PRIMARY KEY ("time", "id")
 ) PARTITION BY RANGE ("time");

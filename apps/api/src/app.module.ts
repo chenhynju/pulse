@@ -21,6 +21,7 @@ import { ImModule } from './modules/im/im.module';
 import { SystemModule } from './modules/system/system.module';
 import { NoticesModule } from './modules/notices/notices.module';
 import { MonitorModule } from './modules/monitor/monitor.module';
+import { MonitorsModule } from './modules/monitors/monitors.module';
 import { HealthModule } from './modules/health/health.module';
 import { TraceIdMiddleware } from './common/middleware/trace-id.middleware';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -48,6 +49,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
     SystemModule,
     NoticesModule,
     MonitorModule,
+    MonitorsModule,
     HealthModule,
   ],
   providers: [

@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Users, UserCog, FolderKanban, FileText, Files,
   CreditCard, ScrollText, LogOut, Building2, Network, MessageSquare,
   Bell, Menu as MenuIcon, BookOpen, SlidersHorizontal, LogIn as LogInIcon,
-  Wifi, Server, Database, Clock, HardDrive,
+  Wifi, Server, Database, Clock, HardDrive, Activity, HeartPulse,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -56,6 +56,13 @@ const GROUPS: NavGroup[] = [
       { href: '/system/configs', label: '参数设置', icon: SlidersHorizontal, perm: 'config:list' },
       { href: '/system/login-logs', label: '登录日志', icon: LogInIcon, perm: 'logininfor:list' },
       { href: '/audit', label: '审计日志', icon: ScrollText, perm: 'audit:list' },
+    ],
+  },
+  {
+    label: '可用性监控',
+    items: [
+      { href: '/monitors/overview', label: '可用性总览', icon: Activity, perm: 'monitor:target:list' },
+      { href: '/monitors/targets', label: '监控目标', icon: HeartPulse, perm: 'monitor:target:list' },
     ],
   },
   {
