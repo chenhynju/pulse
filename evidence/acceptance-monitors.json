@@ -82,6 +82,10 @@
       "status": "PASSED"
     },
     {
+      "name": "direct partition RLS (SELECT privilege granted) mon_probe_result_2027_01",
+      "status": "PASSED"
+    },
+    {
       "name": "maintenance preserves samples and mutes alerts",
       "status": "PASSED"
     },
