@@ -34,7 +34,7 @@ function VerifyInner() {
         setToken(data.accessToken);
         await loadProfile();
         setState('success');
-        setTimeout(() => router.push('/dashboard'), 600);
+        setTimeout(() => router.push(useAuthStore.getState().hasPerm('monitor:target:list') ? '/monitors/overview' : '/dashboard'), 600);
       } catch (e: any) {
         setState('error');
         setCode(e.response?.data?.code ?? '');

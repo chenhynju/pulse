@@ -38,7 +38,7 @@ export default function LoginPage() {
       const { data } = await api.post('/auth/login', d);
       setToken(data.accessToken);
       await loadProfile();
-      router.push('/dashboard');
+      router.push(useAuthStore.getState().hasPerm('monitor:target:list') ? '/monitors/overview' : '/dashboard');
     } catch (e: any) {
       setError(e.response?.data?.message || '登录失败');
       if (e.response?.data?.code === 'EMAIL_NOT_VERIFIED') {
@@ -67,7 +67,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-8">
         <h1 className="text-2xl font-bold text-center mb-2">Pulse</h1>
-        <p className="text-center text-slate-500 mb-6">企业项目协作云</p>
+        <p className="text-center text-slate-500 mb-6">服务可用性监控与告警</p>
 
         {error && <div className="bg-red-50 text-red-600 text-sm p-3 rounded mb-4">{error}</div>}
         {unverifiedEmail && (

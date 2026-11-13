@@ -6,6 +6,7 @@ import Sidebar from '@/components/Sidebar';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const currentOrgId = useAuthStore((s) => s.currentOrgId);
   const token = useAuthStore((s) => s.token);
   const loadProfile = useAuthStore((s) => s.loadProfile);
   const [ready, setReady] = useState(false);
@@ -43,7 +44,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-slate-50">
       <Sidebar />
-      <main className="flex-1 overflow-auto">
+      <main key={currentOrgId} className="flex-1 min-w-0 overflow-auto">
         {children}
       </main>
     </div>

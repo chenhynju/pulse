@@ -1,0 +1,29 @@
+{
+  "environment": "isolated synthetic DB; empty owned partition, DDL rolled back; no existing data deleted",
+  "checks": [
+    {
+      "name": "retention parses actual timezone-bearing partition bounds",
+      "status": "PASSED"
+    },
+    {
+      "name": "fixture cutoff has no existing eligible partitions",
+      "status": "PASSED"
+    },
+    {
+      "name": "cleanup drops exactly the owned empty expired fixture",
+      "status": "PASSED"
+    },
+    {
+      "name": "fixture transaction rolls back without leaving a partition",
+      "status": "PASSED"
+    },
+    {
+      "name": "runtime cannot execute destructive retention",
+      "status": "PASSED"
+    },
+    {
+      "name": "retention refuses unsafe future cutoff",
+      "status": "PASSED"
+    }
+  ]
+}

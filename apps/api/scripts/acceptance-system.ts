@@ -82,6 +82,8 @@ async function main() {
     return r.body.accessToken as string;
   };
   const tOwner = await login('owner@acme.dev');
+  const tPlatform=await login('chenhynju@gmail.com');
+  const platformOrg=(await call('GET','/users/me',{token:tPlatform})).body.organizations[0].id;
   const tMember = await login('member@acme.dev');
   const tGlobex = await login('owner@globex.dev');
 
@@ -92,48 +94,48 @@ async function main() {
   console.log(`acme=${acmeOrg} globex=${globexOrg}\n`);
 
   /* ==================== 1. 菜单管理 ==================== */
-  const listMenus = await call('GET', '/menus', { token: tOwner, org: acmeOrg });
+  const listMenus = await call('GET', '/menus', { token: tPlatform, org: platformOrg });
   check('菜单列表', '200 且非空', listMenus.status === 200 && Array.isArray(listMenus.body) && listMenus.body.length > 0, `${listMenus.status} ${listMenus.body?.length} 条`);
 
   const createParent = await call('POST', '/menus', {
-    token: tOwner, org: acmeOrg,
+    token: tPlatform, org: platformOrg,
     body: { name: 'AT验收父菜单', type: 'MENU', path: '/at-parent', icon: 'Wrench', orderNum: 99 },
   });
   check('创建菜单', '201 + id', createParent.status === 201 && !!createParent.body?.id, `${createParent.status}`);
   const parentId = createParent.body.id as string;
 
   const createChild = await call('POST', '/menus', {
-    token: tOwner, org: acmeOrg,
+    token: tPlatform, org: platformOrg,
     body: { name: 'AT验收子菜单', type: 'MENU', parentId, path: '/at-child', icon: 'Tool' },
   });
   const childId = createChild.body.id as string;
   check('创建子菜单', '201', createChild.status === 201 && !!childId, `${createChild.status}`);
 
   const editMenu = await call('PATCH', `/menus/${parentId}`, {
-    token: tOwner, org: acmeOrg, body: { name: 'AT验收父菜单(改)' },
+    token: tPlatform, org: platformOrg, body: { name: 'AT验收父菜单(改)' },
   });
   check('编辑菜单', '200 + 新名称', editMenu.status === 200 && editMenu.body?.name === 'AT验收父菜单(改)', `${editMenu.status} ${editMenu.body?.name}`);
 
   const loopSelf = await call('PATCH', `/menus/${childId}`, {
-    token: tOwner, org: acmeOrg, body: { parentId: childId },
+    token: tPlatform, org: platformOrg, body: { parentId: childId },
   });
   check('防环：父级不能是自己', '400 MENU_PARENT_SELF', loopSelf.status === 400 && loopSelf.body?.code === 'MENU_PARENT_SELF', `${loopSelf.status} ${loopSelf.body?.code}`);
 
   const loopDesc = await call('PATCH', `/menus/${parentId}`, {
-    token: tOwner, org: acmeOrg, body: { parentId: childId },
+    token: tPlatform, org: platformOrg, body: { parentId: childId },
   });
   check('防环：父级不能是后代', '400 MENU_PARENT_LOOP', loopDesc.status === 400 && loopDesc.body?.code === 'MENU_PARENT_LOOP', `${loopDesc.status} ${loopDesc.body?.code}`);
 
-  const delParentInUse = await call('DELETE', `/menus/${parentId}`, { token: tOwner, org: acmeOrg });
+  const delParentInUse = await call('DELETE', `/menus/${parentId}`, { token: tPlatform, org: platformOrg });
   check('有子菜单时删除父级', '409 MENU_HAS_CHILD', delParentInUse.status === 409 && delParentInUse.body?.code === 'MENU_HAS_CHILD', `${delParentInUse.status} ${delParentInUse.body?.code}`);
 
   // btn_notice_add 已授权给 OWNER/ADMIN：删除应被 MENU_IN_USE 拒绝（不真删）
-  const delReferenced = await call('DELETE', '/menus/btn_notice_add', { token: tOwner, org: acmeOrg });
+  const delReferenced = await call('DELETE', '/menus/btn_notice_add', { token: tPlatform, org: platformOrg });
   check('删除已授权菜单', '409 MENU_IN_USE', delReferenced.status === 409 && delReferenced.body?.code === 'MENU_IN_USE', `${delReferenced.status} ${delReferenced.body?.code}`);
 
-  const delChild = await call('DELETE', `/menus/${childId}`, { token: tOwner, org: acmeOrg });
+  const delChild = await call('DELETE', `/menus/${childId}`, { token: tPlatform, org: platformOrg });
   check('删除子菜单', '200', delChild.status === 200, `${delChild.status}`);
-  const delParent = await call('DELETE', `/menus/${parentId}`, { token: tOwner, org: acmeOrg });
+  const delParent = await call('DELETE', `/menus/${parentId}`, { token: tPlatform, org: platformOrg });
   check('删除父菜单', '200', delParent.status === 200, `${delParent.status}`);
 
   /* ==================== 2. 字典管理 ==================== */
@@ -141,59 +143,59 @@ async function main() {
   const DICT_TYPE = `at_dict_${SUFFIX}`;
 
   const createDictType = await call('POST', '/dict-types', {
-    token: tOwner, org: acmeOrg, body: { name: 'AT验收字典', type: DICT_TYPE },
+    token: tPlatform, org: platformOrg, body: { name: 'AT验收字典', type: DICT_TYPE },
   });
   check('创建字典类型', '201', createDictType.status === 201 && !!createDictType.body?.id, `${createDictType.status}`);
   const dictTypeId = createDictType.body.id as string;
 
   const badTypeCode = await call('POST', '/dict-types', {
-    token: tOwner, org: acmeOrg, body: { name: 'bad', type: '1badcode' },
+    token: tPlatform, org: platformOrg, body: { name: 'bad', type: '1badcode' },
   });
   check('字典编码格式校验', '400', badTypeCode.status === 400, `${badTypeCode.status}`);
 
   const createDictData = await call('POST', '/dict-data', {
-    token: tOwner, org: acmeOrg,
+    token: tPlatform, org: platformOrg,
     body: { label: '选项A', value: 'A', dictType: DICT_TYPE, listClass: 'blue' },
   });
   check('创建字典数据', '201', createDictData.status === 201 && !!createDictData.body?.id, `${createDictData.status}`);
   const dictDataId = createDictData.body.id as string;
 
-  const listDictData = await call('GET', `/dict-data?dictType=${DICT_TYPE}`, { token: tOwner, org: acmeOrg });
+  const listDictData = await call('GET', `/dict-data?dictType=${DICT_TYPE}`, { token: tPlatform, org: platformOrg });
   check('按编码查字典数据', '200 且含 1 条', listDictData.status === 200 && listDictData.body?.length === 1, `${listDictData.status} ${listDictData.body?.length} 条`);
 
   const editDictData = await call('PATCH', `/dict-data/${dictDataId}`, {
-    token: tOwner, org: acmeOrg, body: { label: '选项A(改)' },
+    token: tPlatform, org: platformOrg, body: { label: '选项A(改)' },
   });
   check('编辑字典数据', '200 + 新标签', editDictData.status === 200 && editDictData.body?.label === '选项A(改)', `${editDictData.status}`);
 
-  const delTypeWithData = await call('DELETE', `/dict-types/${dictTypeId}`, { token: tOwner, org: acmeOrg });
+  const delTypeWithData = await call('DELETE', `/dict-types/${dictTypeId}`, { token: tPlatform, org: platformOrg });
   check('有数据时删字典类型', '409 DICT_HAS_DATA', delTypeWithData.status === 409 && delTypeWithData.body?.code === 'DICT_HAS_DATA', `${delTypeWithData.status} ${delTypeWithData.body?.code}`);
 
-  const delDictData = await call('DELETE', `/dict-data/${dictDataId}`, { token: tOwner, org: acmeOrg });
+  const delDictData = await call('DELETE', `/dict-data/${dictDataId}`, { token: tPlatform, org: platformOrg });
   check('删除字典数据', '200', delDictData.status === 200, `${delDictData.status}`);
-  const delDictType = await call('DELETE', `/dict-types/${dictTypeId}`, { token: tOwner, org: acmeOrg });
+  const delDictType = await call('DELETE', `/dict-types/${dictTypeId}`, { token: tPlatform, org: platformOrg });
   check('删除字典类型', '200', delDictType.status === 200, `${delDictType.status}`);
 
   /* ==================== 3. 参数管理 ==================== */
   const CONFIG_KEY = `at.config.${SUFFIX}`;
   const createConfig = await call('POST', '/configs', {
-    token: tOwner, org: acmeOrg, body: { name: 'AT验收参数', key: CONFIG_KEY, value: '100' },
+    token: tPlatform, org: platformOrg, body: { name: 'AT验收参数', key: CONFIG_KEY, value: '100' },
   });
   check('创建参数', '201', createConfig.status === 201 && !!createConfig.body?.id, `${createConfig.status}`);
   const configId = createConfig.body.id as string;
 
   const editConfig = await call('PATCH', `/configs/${configId}`, {
-    token: tOwner, org: acmeOrg, body: { value: '200' },
+    token: tPlatform, org: platformOrg, body: { value: '200' },
   });
   check('编辑参数', '200 + 新值', editConfig.status === 200 && editConfig.body?.value === '200', `${editConfig.status}`);
 
-  const delConfig = await call('DELETE', `/configs/${configId}`, { token: tOwner, org: acmeOrg });
+  const delConfig = await call('DELETE', `/configs/${configId}`, { token: tPlatform, org: platformOrg });
   check('删除参数', '200', delConfig.status === 200, `${delConfig.status}`);
 
-  const allConfigs = await call('GET', '/configs', { token: tOwner, org: acmeOrg });
+  const allConfigs = await call('GET', '/configs', { token: tPlatform, org: platformOrg });
   const builtin = (allConfigs.body as any[]).find((c) => c.configType === 'YES');
   if (builtin) {
-    const delBuiltin = await call('DELETE', `/configs/${builtin.id}`, { token: tOwner, org: acmeOrg });
+    const delBuiltin = await call('DELETE', `/configs/${builtin.id}`, { token: tPlatform, org: platformOrg });
     check('删除内置参数', '409 CONFIG_BUILTIN', delBuiltin.status === 409 && delBuiltin.body?.code === 'CONFIG_BUILTIN', `${delBuiltin.status} ${delBuiltin.body?.code}`);
   } else {
     check('删除内置参数', '存在内置参数', false, '未找到 configType=Y 的参数');
@@ -240,43 +242,43 @@ async function main() {
   check('管理员删除公告', '200', delNotice.status === 200, `${delNotice.status}`);
 
   /* ==================== 5. 登录日志 ==================== */
-  const listLoginLogs = await call('GET', '/login-logs?page=1&pageSize=10', { token: tOwner, org: acmeOrg });
+  const listLoginLogs = await call('GET', '/login-logs?page=1&pageSize=10', { token: tPlatform, org: platformOrg });
   check('登录日志分页', '200 含 items/total',
     listLoginLogs.status === 200 && Array.isArray(listLoginLogs.body?.items) && typeof listLoginLogs.body?.total === 'number',
     `${listLoginLogs.status} total=${listLoginLogs.body?.total}`);
 
-  const filteredLogs = await call('GET', '/login-logs?status=0&pageSize=5', { token: tOwner, org: acmeOrg });
+  const filteredLogs = await call('GET', '/login-logs?status=0&pageSize=5', { token: tPlatform, org: platformOrg });
   const allSuccess = (filteredLogs.body?.items ?? []).every((l: any) => l.status === 0);
   check('登录日志状态过滤', '全部成功', allSuccess, `${filteredLogs.body?.items?.length} 条全成功=${allSuccess}`);
 
   // 删除最旧一条
   const lastPage = Math.ceil(listLoginLogs.body.total / 20);
-  const lastPageRes = await call('GET', `/login-logs?page=${lastPage}&pageSize=20`, { token: tOwner, org: acmeOrg });
+  const lastPageRes = await call('GET', `/login-logs?page=${lastPage}&pageSize=20`, { token: tPlatform, org: platformOrg });
   const oldest = lastPageRes.body?.items?.[lastPageRes.body.items.length - 1];
   if (oldest) {
-    const delLog = await call('DELETE', `/login-logs/${oldest.id}`, { token: tOwner, org: acmeOrg });
+    const delLog = await call('DELETE', `/login-logs/${oldest.id}`, { token: tPlatform, org: platformOrg });
     check('删除单条登录日志', '200', delLog.status === 200, `${delLog.status}`);
   } else {
     check('删除单条登录日志', '存在日志', false, '无日志');
   }
 
   /* ==================== 6. 系统监控 ==================== */
-  const serverInfo = await call('GET', '/monitor/server', { token: tOwner, org: acmeOrg });
+  const serverInfo = await call('GET', '/monitor/server', { token: tPlatform, org: platformOrg });
   check('服务监控', "200 含 cpu/memory/node",
     serverInfo.status === 200 && !!serverInfo.body?.cpu && !!serverInfo.body?.memory && !!serverInfo.body?.node,
     `${serverInfo.status} cpu=${serverInfo.body?.cpu?.usedPercent}%`);
 
-  const dbInfo = await call('GET', '/monitor/database', { token: tOwner, org: acmeOrg });
+  const dbInfo = await call('GET', '/monitor/database', { token: tPlatform, org: platformOrg });
   check('数据库会话监控', '200 含 maxConnections/活动',
     dbInfo.status === 200 && !!dbInfo.body?.maxConnections && Array.isArray(dbInfo.body?.stateBreakdown),
     `${dbInfo.status} max=${dbInfo.body?.maxConnections} 连接=${dbInfo.body?.totalConnections}`);
 
-  const cacheInfo = await call('GET', '/monitor/cache', { token: tOwner, org: acmeOrg });
+  const cacheInfo = await call('GET', '/monitor/cache', { token: tPlatform, org: platformOrg });
   check('缓存监控', '200 含 enabled 字段',
     cacheInfo.status === 200 && typeof cacheInfo.body?.enabled === 'boolean',
     `${cacheInfo.status} enabled=${cacheInfo.body?.enabled}`);
 
-  const jobsInfo = await call('GET', '/monitor/jobs', { token: tOwner, org: acmeOrg });
+  const jobsInfo = await call('GET', '/monitor/jobs', { token: tPlatform, org: platformOrg });
   const billingJob = (jobsInfo.body as any[])?.find((j) => j.name.startsWith('BillingLifecycleService'));
   check('定时任务列表', '200 含 billing 任务',
     jobsInfo.status === 200 && !!billingJob,
@@ -284,7 +286,7 @@ async function main() {
 
   if (billingJob) {
     const trigger = await call('POST', `/monitor/jobs/${encodeURIComponent(billingJob.name)}/run`, {
-      token: tOwner, org: acmeOrg,
+      token: tPlatform, org: platformOrg,
     });
     check('手动触发订阅扫描任务', '201 ok', (trigger.status === 200 || trigger.status === 201) && trigger.body?.ok === true, `${trigger.status} ${JSON.stringify(trigger.body)}`);
   }
@@ -293,16 +295,16 @@ async function main() {
   const ws = await connectWs(tOwner);
   const ownerUserId = meOwner.id;
   await new Promise((r) => setTimeout(r, 500));
-  const onlineInfo = await call('GET', '/monitor/online', { token: tOwner, org: acmeOrg });
+  const onlineInfo = await call('GET', '/monitor/online', { token: tPlatform, org: platformOrg });
   const meOnline = (onlineInfo.body?.connections ?? []).some((c: any) => c.userId === ownerUserId);
   check('在线用户列表含当前连接', 'true', onlineInfo.status === 200 && meOnline,
     `${onlineInfo.status} users=${onlineInfo.body?.totalUsers} conns=${onlineInfo.body?.totalConnections}, 含自己=${meOnline}`);
 
   const myConn = (onlineInfo.body?.connections ?? []).find((c: any) => c.userId === ownerUserId);
   if (myConn) {
-    const forceLogout = await call('DELETE', `/monitor/online/${myConn.socketId}`, { token: tOwner, org: acmeOrg });
+    const forceLogout = await call('DELETE', `/monitor/online/${myConn.socketId}`, { token: tPlatform, org: platformOrg });
     await new Promise((r) => setTimeout(r, 800));
-    const onlineAfter = await call('GET', '/monitor/online', { token: tOwner, org: acmeOrg });
+    const onlineAfter = await call('GET', '/monitor/online', { token: tPlatform, org: platformOrg });
     const stillThere = (onlineAfter.body?.connections ?? []).some((c: any) => c.socketId === myConn.socketId);
     check('强制下线', '200 + 连接已消失', forceLogout.status === 200 && !stillThere,
       `${forceLogout.status} stillThere=${stillThere}`);
@@ -331,7 +333,7 @@ async function main() {
 
   /* ==================== 汇总 ==================== */
   // 清空登录日志（最后执行，不影响其他检查）
-  const clearLogs = await call('POST', '/login-logs/clear', { token: tOwner, org: acmeOrg });
+  const clearLogs = await call('POST', '/login-logs/clear', { token: tPlatform, org: platformOrg });
   check('清空登录日志', '201', clearLogs.status === 201, `${clearLogs.status}`);
 
   const passed = checks.filter((c) => c.pass).length;

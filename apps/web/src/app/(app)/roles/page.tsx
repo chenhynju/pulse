@@ -48,7 +48,7 @@ export default function RolesPage() {
   useEffect(() => {
     refresh();
     api
-      .get('/menus/tree')
+      .get('/roles/menu-options')
       .then((r) => setFlatMenus(flattenTree(r.data)))
       .catch(() => setFlatMenus([]));
     api
@@ -90,11 +90,9 @@ export default function RolesPage() {
   };
 
   const openPerm = async (r: any) => {
-    setPermTarget(r);
-    setError(null);
-    const { data } = await api.get(`/roles/${r.id}`);
-    setMenuIds(data.menuIds);
-    setDeptIds(data.deptIds);
+    setMenuIds([]);setDeptIds([]);setPermTarget(null);setError(null);
+    try { const {data}=await api.get(`/roles/${r.id}`);setMenuIds(data.menuIds);setDeptIds(data.deptIds);setPermTarget(r); }
+    catch {setError('角色权限加载失败，请重试');}
   };
 
   const savePerms = async () => {

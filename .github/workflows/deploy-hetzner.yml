@@ -1,8 +1,6 @@
 name: Deploy — Hetzner VPS (Docker Compose)
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # 自托管 VPS 路径：通过 SSH 在 Hetzner 上拉代码、构建并 docker compose up -d。
@@ -35,12 +33,6 @@ jobs:
             test -f .env.production
 
             docker compose -f docker-compose.prod.yml --env-file .env.production build
-            docker compose -f docker-compose.prod.yml --env-file .env.production up -d
-
-            # 数据库迁移 + 种子（幂等：迁移只跑一次，seed 用 upsert）
-            docker compose -f docker-compose.prod.yml exec -T api \
-              sh -c "npx prisma migrate deploy && node prisma/seed.js" 2>/dev/null || \
-              echo "seed skipped (non-zero exit is acceptable for idempotent seeds)"
-
-            # 清理旧镜像
-            docker image prune -f
+            docker compose -f docker-compose.prod.yml --env-file .env.production up -d postgres redis
+            docker compose -f docker-compose.prod.yml --env-file .env.production --profile maintenance run --rm migrate
+            docker compose -f docker-compose.prod.yml --env-file .env.production up -d api worker web

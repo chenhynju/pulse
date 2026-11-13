@@ -1,0 +1,8 @@
+[Unit]
+Description=Pulse daily retention policy evaluation
+[Timer]
+OnCalendar=*-*-* 03:45:00 UTC
+Persistent=true
+RandomizedDelaySec=600
+[Install]
+WantedBy=timers.target

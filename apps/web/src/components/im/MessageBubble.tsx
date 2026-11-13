@@ -1,11 +1,33 @@
 'use client';
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import type { Message } from '@/store/im';
 
-const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1').replace('/api/v1', '');
 
 export default function MessageBubble({ message }: { message: Message }) {
   const me = useAuthStore((s) => s.user);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const attachmentId = message.attachment?.id;
+  useEffect(() => {
+    if (message.type !== 'IMAGE' || !attachmentId) return;
+    let active = true;
+    let objectUrl: string | undefined;
+    api.get(`/messages/attachments/${attachmentId}/download`, { responseType: 'blob' })
+      .then(({ data }) => { if (active) { objectUrl = URL.createObjectURL(data); setImageUrl(objectUrl); } })
+      .catch(() => { if (active) setError('图片加载失败'); });
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [attachmentId, message.type]);
+  const download = async () => {
+    try {
+      setError('');
+      const { data } = await api.get(`/messages/attachments/${attachmentId}/download`, { responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a'); link.href = url; link.download = message.attachment?.name ?? 'attachment'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { setError('附件下载失败，请重试'); }
+  };
   const isMe = message.senderId === me?.id;
 
   return (
@@ -22,24 +44,24 @@ export default function MessageBubble({ message }: { message: Message }) {
             isMe ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-800'
           }`}
         >
+          {error ? <span role="alert">{error}</span> : null}
           {message.type === 'TEXT' && <div className="whitespace-pre-wrap">{message.content}</div>}
-          {message.type === 'IMAGE' && message.attachment && (
+          {message.type === 'IMAGE' && message.attachment && imageUrl && (
+            // Authenticated blob URL: Next image optimizer cannot forward tenant credentials.
+            // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={`${apiBase}/messages/attachments/${message.attachment.id}/download`}
+              src={imageUrl}
               alt={message.attachment.name}
               className="max-w-[240px] max-h-[240px] rounded"
             />
           )}
           {message.type === 'FILE' && message.attachment && (
-            <a
-              href={`${apiBase}/messages/attachments/${message.attachment.id}/download`}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button type="button" onClick={download}
               className="flex items-center gap-2 underline"
             >
               <span>📎</span>
               <span className="truncate max-w-[200px]">{message.attachment.name}</span>
-            </a>
+            </button>
           )}
         </div>
         <span className="text-[10px] text-slate-400 mt-0.5">

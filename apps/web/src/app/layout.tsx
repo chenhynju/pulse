@@ -2,7 +2,7 @@ import './globals.css';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Pulse - 企业项目协作云',
+  title: 'Pulse - 可用性监控与告警',
   description: '多租户 B2B 企业协作平台',
 };
 

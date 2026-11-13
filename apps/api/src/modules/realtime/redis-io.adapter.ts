@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { ServerOptions } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -13,8 +14,10 @@ export class RedisIoAdapter extends IoAdapter {
   async connectToRedis(redisUrl: string): Promise<void> {
     const pubClient = createClient({ url: redisUrl });
     const subClient = pubClient.duplicate();
+    pubClient.on('error',e=>Logger.warn(`Redis pub/sub: ${e.message}`,'RedisIoAdapter'));
+    subClient.on('error',e=>Logger.warn(`Redis pub/sub: ${e.message}`,'RedisIoAdapter'));
     await Promise.all([pubClient.connect(), subClient.connect()]);
-    this.adapterConstructor = createAdapter(pubClient, subClient);
+    this.adapterConstructor = createAdapter(pubClient, subClient, {key:process.env.SOCKET_IO_REDIS_PREFIX || `pulse:${new URL(process.env.DATABASE_URL!).pathname}`,requestsTimeout:10000});
   }
 
   createIOServer(port: number, options?: ServerOptions): any {

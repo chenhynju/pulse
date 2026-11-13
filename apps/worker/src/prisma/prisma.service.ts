@@ -15,12 +15,22 @@ export type TxClient = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
 
+  private partitionTimer?: NodeJS.Timeout;
+
   async onModuleInit() {
+    if(!/^[0-9a-f]{64}$/i.test(process.env.TARGET_SECRET_KEY??'')) throw new Error('TARGET_SECRET_KEY must be a shared 32-byte hex key');
     await this.$connect();
+    await this.$queryRaw`SELECT pulse_assert_runtime_security()::text`;
+    await this.$queryRaw`SELECT id FROM mon_target LIMIT 0`;
+    await this.preparePartitions();
+    this.partitionTimer=setInterval(()=>void this.preparePartitions().catch(e=>this.logger.error(`PARTITION_MAINTENANCE_FAILED: ${e.message}`)), 3600_000);
     this.logger.log('Prisma connected (worker)');
   }
 
+  async preparePartitions() { await this.$queryRaw`SELECT pulse_prepare_partitions()::text`; }
+
   async onModuleDestroy() {
+    if(this.partitionTimer) clearInterval(this.partitionTimer);
     await this.$disconnect();
   }
 

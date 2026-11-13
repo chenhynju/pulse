@@ -1,3 +1,5 @@
+> 当前产品已定位为 Pulse 可用性监控。按 README、REQUIREMENTS 的 PULSE-BR 与 DESIGN 的 PULSE-D/AT 实施；下列协作规则仅适用于保留的历史模块。
+
 # F-U01 — Pulse：企业项目协作云 AI 编程指引
 
 ## 阅读与任务范围

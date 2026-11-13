@@ -71,7 +71,7 @@ export class AuthController {
     return this.auth
       .handleOAuthCallback(provider, code, state)
       .then((result) => {
-        const webUrl = process.env.WEB_URL || 'http://localhost:3010';
+        const webUrl = process.env.WEB_URL || 'http://localhost:3000';
         res.redirect(`${webUrl}/oauth/callback?token=${result.accessToken}`);
       });
   }

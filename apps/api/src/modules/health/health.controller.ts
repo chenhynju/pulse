@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException, HttpCode, HttpStatus } from '@nestjs/common';
 import { Public } from '../../common/decorators/public.decorator';
 import { HealthService, HealthStatus } from './health.service';
 
@@ -18,7 +18,9 @@ export class HealthController {
   @Get('ready')
   @Public()
   async ready(): Promise<HealthStatus> {
-    return this.health.check();
+    const result = await this.health.check();
+    if (result.status !== 'ok') throw new ServiceUnavailableException(result);
+    return result;
   }
 
   /** 兼容老路径 */
@@ -26,6 +28,8 @@ export class HealthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   async index(): Promise<HealthStatus> {
-    return this.health.check();
+    const result = await this.health.check();
+    if (result.status !== 'ok') throw new ServiceUnavailableException(result);
+    return result;
   }
 }

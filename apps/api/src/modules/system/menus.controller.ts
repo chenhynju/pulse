@@ -1,3 +1,4 @@
+import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import {
   Controller,
   Get,
@@ -119,7 +120,7 @@ class MenuDto {
  * 写操作在 withOrg 事务内进行，使审计写入具备组织上下文。
  */
 @Controller('menus')
-@UseGuards(OrgContextGuard, PermissionsGuard)
+@UseGuards(PlatformAdminGuard)
 export class MenusController {
   constructor(
     private readonly prisma: PrismaService,

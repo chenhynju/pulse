@@ -56,7 +56,7 @@ export class AlertEvaluatorService {
       const [rules, target] = await this.prisma.withProbeMaintenance((tx) =>
         Promise.all([
           tx.alertRule.findMany({
-            where: { targetId, enabled: true },
+            where: { targetId, organizationId, enabled: true },
             select: {
               id: true, organizationId: true, targetId: true, type: true,
               threshold: true, windowMin: true, consecutive: true, cooldownMin: true,
@@ -91,7 +91,7 @@ export class AlertEvaluatorService {
         case 'FAILURE_CONSECUTIVE': {
           const n = Math.max(1, rule.consecutive ?? 3);
           const recent = await tx.probeResult.findMany({
-            where: { targetId },
+            where: { targetId, organizationId: rule.organizationId, maintenance:false, time:{gte:new Date(Date.now()-(rule.windowMin??5)*60_000)} },
             orderBy: { time: 'desc' },
             take: n,
             select: { ok: true },
@@ -105,7 +105,7 @@ export class AlertEvaluatorService {
           if (threshold == null || outcome.latencyMs == null) return null;
           const win = new Date(Date.now() - (rule.windowMin ?? 5) * 60_000);
           const rows = await tx.probeResult.findMany({
-            where: { targetId, time: { gte: win }, latencyMs: { not: null } },
+            where: { targetId, organizationId: rule.organizationId, maintenance:false, time: { gte: win }, latencyMs: { not: null } },
             orderBy: { time: 'desc' },
             take: 500,
             select: { latencyMs: true },
@@ -118,7 +118,7 @@ export class AlertEvaluatorService {
           const threshold = rule.threshold ?? 9900;
           const win = new Date(Date.now() - (rule.windowMin ?? 5) * 60_000);
           const rows = await tx.probeResult.findMany({
-            where: { targetId, time: { gte: win } },
+            where: { targetId, organizationId: rule.organizationId, maintenance:false, time: { gte: win } },
             orderBy: { time: 'desc' },
             take: 1000,
             select: { ok: true },
@@ -131,8 +131,8 @@ export class AlertEvaluatorService {
           const n = Math.max(2, rule.consecutive ?? 4);
           const win = new Date(Date.now() - (rule.windowMin ?? 10) * 60_000);
           const rows = await tx.probeResult.findMany({
-            where: { targetId, time: { gte: win } },
-            orderBy: { time: 'asc' },
+            where: { targetId, organizationId: rule.organizationId, maintenance:false, time: { gte: win } },
+            orderBy: { time: 'desc' },
             take: 60,
             select: { status: true },
           });
@@ -182,6 +182,7 @@ export class AlertEvaluatorService {
     const payload = this.buildPayload(rule, target, outcome);
 
     const { notified, event } = await this.prisma.withProbeMaintenance(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${rule.organizationId + ':' + rule.targetId}, 0))`;
       const existing = await tx.alertEvent.findUnique({ where: { dedupeKey } });
       const now = new Date();
 
@@ -199,6 +200,7 @@ export class AlertEvaluatorService {
             payload,
           },
         });
+        await this.notifier.enqueue(tx,rule.organizationId,{title:`[${severity}] ${target.name} FIRING`,detail:`incident=${created.incidentId}`,targetName:target.name,ruleType:rule.type,severity,state:'FIRING'});
         return { notified: true, event: created };
       }
 
@@ -229,23 +231,10 @@ export class AlertEvaluatorService {
           payload,
         },
       });
+      await this.notifier.enqueue(tx,rule.organizationId,{title:`[${severity}] ${target.name} FIRING`,detail:`incident=${reopened.incidentId}`,targetName:target.name,ruleType:rule.type,severity,state:'FIRING'});
       return { notified: true, event: reopened };
     });
 
-    if (notified) {
-      const detail =
-        event.incidentId != null ? `incident=${event.incidentId}` : `latest=${outcome.errorCode ?? 'OK'}`;
-      // fire-and-forget：通知失败只记日志
-      void this.notifier.dispatch(rule.organizationId, {
-        title: `[${severity}] ${target.name} ${rule.type} FIRING`,
-        detail,
-        targetName: target.name,
-        endpoint: target.endpoint,
-        ruleType: rule.type,
-        severity,
-        state: 'FIRING',
-      });
-    }
   }
 
   private async resolve(
@@ -255,9 +244,10 @@ export class AlertEvaluatorService {
   ): Promise<void> {
     const dedupeKey = `${rule.organizationId}|${rule.id}|${rule.targetId}`;
 
-    await this.prisma.withProbeMaintenance(async (tx) => {
+    const resolved = await this.prisma.withProbeMaintenance(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${rule.organizationId + ':' + rule.targetId}, 0))`;
       const event = await tx.alertEvent.findUnique({ where: { dedupeKey } });
-      if (!event || event.status !== 'FIRING') return;
+      if (!event || event.status !== 'FIRING') return false;
 
       await tx.alertEvent.update({
         where: { id: event.id },
@@ -265,10 +255,10 @@ export class AlertEvaluatorService {
       });
 
       // 该 target 已无任何 FIRING 告警 → 自动关单
-      const firingLeft = await tx.alertEvent.count({ where: { targetId: rule.targetId, status: 'FIRING' } });
+      const firingLeft = await tx.alertEvent.count({ where: { targetId: rule.targetId, organizationId: rule.organizationId, status: 'FIRING' } });
       if (firingLeft === 0) {
         const incident = await tx.incident.findFirst({
-          where: { targetId: rule.targetId, status: { not: 'RESOLVED' } },
+          where: { targetId: rule.targetId, organizationId: rule.organizationId, status: { not: 'RESOLVED' } },
           orderBy: { startedAt: 'desc' },
           select: { id: true, status: true },
         });
@@ -288,17 +278,10 @@ export class AlertEvaluatorService {
           });
         }
       }
+      await this.notifier.enqueue(tx,rule.organizationId,{title:`[RESOLVED] ${target.name}`,detail:`latest latency=${outcome.latencyMs ?? '-'}ms`,targetName:target.name,ruleType:rule.type,severity:SEVERITY[rule.type],state:'RESOLVED'});
+      return true;
     });
 
-    void this.notifier.dispatch(rule.organizationId, {
-      title: `[RESOLVED] ${target.name} ${rule.type}`,
-      detail: `latest latency=${outcome.latencyMs ?? '-'}ms`,
-      targetName: target.name,
-      endpoint: target.endpoint,
-      ruleType: rule.type,
-      severity: 'WARNING',
-      state: 'RESOLVED',
-    });
   }
 
   /** 找未关单 incident，无则创建 INVESTIGATING 并写一条系统 update。 */
@@ -310,7 +293,7 @@ export class AlertEvaluatorService {
     outcome: ProbeOutcome,
   ) {
     const open = await tx.incident.findFirst({
-      where: { targetId: rule.targetId, status: { not: 'RESOLVED' } },
+      where: { targetId: rule.targetId, organizationId: rule.organizationId, status: { not: 'RESOLVED' } },
       orderBy: { startedAt: 'desc' },
       select: { id: true },
     });

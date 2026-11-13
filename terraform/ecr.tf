@@ -1,6 +1,6 @@
 # ECR 镜像仓库：API + Web。CD 工作流构建并推送镜像到此。
 resource "aws_ecr_repository" "api" {
-  name                 = "${var.project_name}-api"
+  name                 = lower("${var.project_name}-api")
   image_tag_mutability = "MUTABLE"
   force_delete         = false
 
@@ -34,7 +34,7 @@ resource "aws_ecr_lifecycle_policy" "api" {
 }
 
 resource "aws_ecr_repository" "web" {
-  name                 = "${var.project_name}-web"
+  name                 = lower("${var.project_name}-web")
   image_tag_mutability = "MUTABLE"
   force_delete         = false
 
@@ -65,4 +65,18 @@ resource "aws_ecr_lifecycle_policy" "web" {
       }
     ]
   })
+}
+
+resource "aws_ecr_repository" "worker" {
+  name                 = lower("${var.project_name}-worker")
+  image_tag_mutability = "MUTABLE"
+  force_delete         = false
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
 }

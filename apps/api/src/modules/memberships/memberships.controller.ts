@@ -1,4 +1,6 @@
+import { hasPermission } from '../../common/util/perms';
 import {
+  ForbiddenException,
   Controller,
   Get,
   Patch,
@@ -103,6 +105,7 @@ export class MembershipsController {
     @Req() req: Request,
   ) {
     return this.prisma.withOrg(org.organizationId, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${org.organizationId + ':owners'}, 0))`;
       const before = await tx.membership.findFirst({
         where: { id, organizationId: org.organizationId },
         select: { deptId: true },
@@ -140,6 +143,7 @@ export class MembershipsController {
     @Req() req: Request,
   ) {
     return this.prisma.withOrg(org.organizationId, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${org.organizationId + ':owners'}, 0))`;
       const target = await tx.membership.findFirst({
         where: { id, organizationId: org.organizationId },
         include: { roles: { include: { role: true } } },
@@ -149,11 +153,15 @@ export class MembershipsController {
       }
 
       // 校验角色均属于当前组织（RLS 已隔离，这里再确认数量）
-      const roles = await tx.role.findMany({ where: { id: { in: dto.roleIds } } });
+      const roles = await tx.role.findMany({ where: { id: { in: dto.roleIds }, organizationId: org.organizationId }, include: { menus: { include: { menu: true } } } });
       if (roles.length !== new Set(dto.roleIds).size) {
         throw new BadRequestException({ code: 'ROLE_INVALID', message: '存在不属于当前组织的角色' });
       }
 
+      if (!org.roleKeys.includes('OWNER')) {
+        if (target.roles.some(r=>r.role.key==='OWNER') || roles.some(r=>r.key==='OWNER')) throw new ForbiddenException('仅 OWNER 可授予或撤销 OWNER');
+        if (roles.some(r=>r.menus.some(m=>m.menu.perms && !hasPermission(org.perms,m.menu.perms)))) throw new ForbiddenException('不能授予超过自身权限的角色');
+      }
       const beforeKeys = target.roles.map((r) => r.role.key);
       const afterKeys = roles.map((r) => r.key);
       // 若剥夺最后一个有效 OWNER，则拒绝
@@ -199,6 +207,7 @@ export class MembershipsController {
     @Req() req: Request,
   ) {
     return this.prisma.withOrg(org.organizationId, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${org.organizationId + ':owners'}, 0))`;
       const posts = await tx.post.findMany({ where: { id: { in: dto.postIds } } });
       if (posts.length !== new Set(dto.postIds).size) {
         throw new BadRequestException({ code: 'POST_INVALID', message: '存在不属于当前组织的岗位' });
@@ -237,7 +246,8 @@ export class MembershipsController {
     @Req() req: Request,
   ) {
     return this.prisma.withOrg(org.organizationId, async (tx) => {
-      await this.assertNotLastOwner(tx, org.organizationId, id);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${org.organizationId + ':owners'}, 0))`;
+      await this.assertNotLastOwner(tx, org.organizationId, id, org.roleKeys.includes('OWNER'));
       const updated = await tx.membership.update({
         where: { id },
         data: { status: 'SUSPENDED' },
@@ -270,6 +280,7 @@ export class MembershipsController {
     @Req() req: Request,
   ) {
     return this.prisma.withOrg(org.organizationId, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${org.organizationId + ':owners'}, 0))`;
       const updated = await tx.membership.update({
         where: { id },
         data: { status: 'ACTIVE' },
@@ -302,7 +313,8 @@ export class MembershipsController {
     @Req() req: Request,
   ) {
     return this.prisma.withOrg(org.organizationId, async (tx) => {
-      await this.assertNotLastOwner(tx, org.organizationId, id);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${org.organizationId + ':owners'}, 0))`;
+      await this.assertNotLastOwner(tx, org.organizationId, id, org.roleKeys.includes('OWNER'));
       const updated = await tx.membership.update({
         where: { id },
         data: { status: 'REMOVED' },
@@ -326,12 +338,13 @@ export class MembershipsController {
   }
 
   /** 目标若是最后一个有效 OWNER 则拒绝（暂停/移除前） */
-  private async assertNotLastOwner(tx: any, organizationId: string, membershipId: string) {
+  private async assertNotLastOwner(tx: any, organizationId: string, membershipId: string, actorIsOwner: boolean) {
     const target = await tx.membership.findUnique({
       where: { id: membershipId },
       include: { roles: { include: { role: true } } },
     });
     if (!target || !target.roles.some((r: any) => r.role.key === 'OWNER')) return;
+    if (!actorIsOwner) throw new ForbiddenException('仅 OWNER 可变更 OWNER 成员');
     await this.assertAnotherActiveOwner(tx, organizationId, membershipId);
   }
 
@@ -345,7 +358,7 @@ export class MembershipsController {
         organizationId,
         status: 'ACTIVE',
         id: { not: excludeMembershipId },
-        roles: { some: { role: { key: 'OWNER' } } },
+        roles: { some: { role: { key: 'OWNER', status: 'NORMAL' } } },
       },
     });
     if (count < 1) {

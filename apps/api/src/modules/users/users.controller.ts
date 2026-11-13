@@ -24,7 +24,7 @@ export class UsersController {
       });
 
       const memberships = await tx.membership.findMany({
-        where: { userId: user.id },
+        where: { userId: user.id, status:'ACTIVE', organization:{status:'ACTIVE'} },
         include: {
           organization: { select: { id: true, name: true, slug: true, status: true } },
           roles: { include: { role: { select: { key: true, name: true } } } },

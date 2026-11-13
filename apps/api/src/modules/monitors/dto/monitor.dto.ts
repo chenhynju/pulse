@@ -1,5 +1,6 @@
 import {
   IsString,
+  ValidateIf,
   MinLength,
   MaxLength,
   IsOptional,
@@ -44,26 +45,28 @@ export class CreateTargetDto {
   @MaxLength(4000)
   body?: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   followRedirects?: boolean;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(5)
   @Max(86400)
   intervalSec?: number;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(500)
   @Max(30000)
   timeoutMs?: number;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(20)
   @IsInt({ each: true })
+  @Min(100, { each: true })
+  @Max(599, { each: true })
   expectedStatuses?: number[];
 
   @IsOptional()
@@ -73,13 +76,13 @@ export class CreateTargetDto {
 }
 
 export class UpdateTargetDto {
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MinLength(1)
   @MaxLength(80)
   name?: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MinLength(3)
   @MaxLength(500)
@@ -98,26 +101,28 @@ export class UpdateTargetDto {
   @MaxLength(4000)
   body?: string | null;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   followRedirects?: boolean;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(5)
   @Max(86400)
   intervalSec?: number;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(500)
   @Max(30000)
   timeoutMs?: number;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(20)
   @IsInt({ each: true })
+  @Min(100, { each: true })
+  @Max(599, { each: true })
   expectedStatuses?: number[];
 
   @IsOptional()

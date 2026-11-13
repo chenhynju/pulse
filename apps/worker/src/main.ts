@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { ProbeSchedulerService } from './queue/probe-scheduler.service';
+import { ProbeProcessor } from './prober/probe.processor';
+import { AlertNotifierService } from './alerting/alert-notifier.service';
 import { WorkerModule } from './worker.module';
 
 /**
@@ -12,9 +15,14 @@ async function bootstrap() {
     bufferLogs: false,
   });
 
+  let draining=false;
   const shutdown = async (signal: string) => {
+    if(draining)return;draining=true;
     const logger = new Logger('Bootstrap');
     logger.log(`received ${signal}, draining worker...`);
+    await app.get(ProbeSchedulerService).onApplicationShutdown();
+    await app.get(ProbeProcessor).onApplicationShutdown();
+    await app.get(AlertNotifierService).onApplicationShutdown();
     await app.close();
     process.exit(0);
   };

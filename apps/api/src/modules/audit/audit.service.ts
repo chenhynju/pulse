@@ -48,6 +48,14 @@ export class AuditService {
    * before/after 经敏感字段脱敏后落库，确保 actor/资源/前后差异/trace_id 可追溯。
    */
   async record(tx: TxClient, input: AuditRecordInput): Promise<void> {
+    if(input.organizationId==='__platform__') {
+      await tx.$executeRaw`SELECT set_config('app.platform_admin','on',true)`;
+      const before=input.before===undefined?null:JSON.stringify(maskSensitive(normalizeForJson(input.before)));
+      const after=input.after===undefined?null:JSON.stringify(maskSensitive(normalizeForJson(input.after)));
+      await tx.$executeRaw`INSERT INTO sys_platform_oper_log(actor_id,action,resource_type,resource_id,before_value,after_value,trace_id)
+        VALUES(${input.actorId},${input.action},${input.resourceType},${input.resourceId??null},${before}::jsonb,${after}::jsonb,${input.traceId})`;
+      return;
+    }
     // SAVEPOINT 隔离：审计 INSERT 即使触发 RLS 错误，也只回滚到保存点，
     // 不会像裸 try/catch 那样让整条 Postgres 事务进入 aborted 状态
     await tx.$executeRaw`SAVEPOINT audit_record_sp`;

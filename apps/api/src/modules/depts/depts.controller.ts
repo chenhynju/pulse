@@ -1,3 +1,4 @@
+import { PartialType } from '@nestjs/swagger';
 import {
   Controller,
   Get,
@@ -52,6 +53,8 @@ class DeptDto {
   @MaxLength(64)
   email?: string;
 }
+
+class UpdateDeptDto extends PartialType(DeptDto) {}
 
 class PostDto {
   @IsString()
@@ -154,20 +157,27 @@ export class DeptsController {
   @RequirePermissions('dept:manage')
   updateDept(
     @Param('id') id: string,
-    @Body() dto: Partial<DeptDto>,
+    @Body() dto: UpdateDeptDto,
     @CurrentOrg() org: OrgContext,
   ) {
-    return this.prisma.withOrg(org.organizationId, (tx) =>
-      tx.dept.update({
-        where: { id },
-        data: {
-          name: dto.name,
-          orderNum: dto.orderNum,
-          phone: dto.phone,
-          email: dto.email,
-        },
-      }),
-    );
+    return this.prisma.withOrg(org.organizationId, async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${org.organizationId + ':departments'},0))`;
+      const before=await tx.dept.findFirst({where:{id,organizationId:org.organizationId}});
+      if(!before) throw new ConflictException('部门不存在');
+      let ancestors=before.ancestors;
+      if(dto.parentId !== undefined) {
+        if(dto.parentId===id) throw new ConflictException('部门不能作为自己的上级');
+        const parent=dto.parentId ? await tx.dept.findFirst({where:{id:dto.parentId,organizationId:org.organizationId}}) : null;
+        if(dto.parentId && !parent) throw new ConflictException('上级部门不存在');
+        if(parent?.ancestors.includes(','+id+',')) throw new ConflictException('不能移动到下级部门');
+        ancestors=parent ? (parent.ancestors || ',')+parent.id+',' : '';
+        const oldPrefix=(before.ancestors || ',')+id+',';
+        const newPrefix=(ancestors || ',')+id+',';
+        const children=await tx.dept.findMany({where:{organizationId:org.organizationId,ancestors:{startsWith:oldPrefix}}});
+        for(const child of children) await tx.dept.update({where:{id:child.id},data:{ancestors:newPrefix+child.ancestors.slice(oldPrefix.length)}});
+      }
+      return tx.dept.update({where:{id},data:{name:dto.name,parentId:dto.parentId,ancestors,orderNum:dto.orderNum,phone:dto.phone,email:dto.email}});
+    });
   }
 
   @Delete('depts/:id')

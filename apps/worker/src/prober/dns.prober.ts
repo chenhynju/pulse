@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { promises as dns } from 'node:dns';
 import { performance } from 'node:perf_hooks';
 import type { ProbeOutcome, ProbeTargetSpec } from './prober.types';
@@ -11,7 +12,7 @@ import { blankOutcome } from './tcp.prober';
  */
 export async function probeDns(t: ProbeTargetSpec): Promise<ProbeOutcome> {
   const base = blankOutcome();
-  const host = t.endpoint.trim().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+  const host = t.endpoint.trim().replace(/^\[|\]$/g,'');
   if (!host) {
     base.errorCode = 'BAD_ENDPOINT';
     base.errorMessage = `DNS endpoint must be a hostname, got "${t.endpoint}"`;
@@ -20,7 +21,7 @@ export async function probeDns(t: ProbeTargetSpec): Promise<ProbeOutcome> {
 
   const started = performance.now();
   try {
-    const addresses = await resolveHost(host, t.timeoutMs);
+    const addresses = isIP(host) ? [host] : await resolveHost(host, t.timeoutMs);
     const elapsed = Math.round(performance.now() - started);
     if (addresses.length === 0) {
       return { ...base, dnsLookupMs: elapsed, latencyMs: elapsed, errorCode: 'NXDOMAIN', errorMessage: 'no A/AAAA record' };

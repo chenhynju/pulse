@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Controller,
   Get,
   Post,
@@ -103,6 +104,7 @@ export class OrganizationsController {
     @CurrentUser() user: { id: string },
     @Req() req: Request,
   ) {
+    if (!org.roleKeys.includes('OWNER')) throw new ForbiddenException('仅组织 OWNER 可修改组织');
     return this.prisma.withOrg(org.organizationId, async (tx) => {
       const before = await tx.organization.findUnique({
         where: { id: org.organizationId },

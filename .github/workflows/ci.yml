@@ -15,8 +15,36 @@ jobs:
     name: Lint · Build · Test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: pulse_review_ci
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      DATABASE_ADMIN_URL: postgresql://postgres:ci-only@localhost:5432/pulse_review_ci
+      DATABASE_URL: postgresql://pulse_ci_app:ci-only-app@localhost:5432/pulse_review_ci
+      REDIS_URL: redis://localhost:6379/6
+      TARGET_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      JWT_SECRET: isolated-ci-only-synthetic-key
+      BILLING_WEBHOOK_SECRET: ci-only-webhook
+      EMAIL_PROVIDER: console
+      PULSE_RESET_DEMO: 'true'
+      API_BASE: http://localhost:3001/api/v1
+      WS_URL: http://localhost:3001
+      PROBE_REDIS_PORT: '6379'
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -24,14 +52,18 @@ jobs:
           node-version: 20
           cache: pnpm
 
-      - name: Install pnpm
-        run: corepack enable && corepack prepare pnpm@latest --activate
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Generate Prisma Client
         run: pnpm --filter @pulse/api exec prisma generate
+
+      - name: Fresh database migration and synthetic initialization
+        run: |
+          pnpm db:deploy
+          pnpm --filter @pulse/api exec ts-node scripts/create-app-role.ts
+          pnpm db:seed
+          pnpm --filter @pulse/api exec ts-node --transpile-only scripts/verify-security.ts
 
       - name: Lint (API/Worker type-check + Web ESLint)
         run: |
@@ -42,8 +74,38 @@ jobs:
       - name: Build
         run: pnpm -r run build
 
-      - name: Test (API)
-        run: pnpm --filter @pulse/api run test -- --passWithNoTests
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test API and Worker
+        run: pnpm test
+
+      - name: Durable delivery acceptance without a competing worker
+        run: |
+          pnpm test:acceptance:delivery
+          pnpm test:acceptance:retention
+
+      - name: Real API and worker acceptance
+        run: |
+          pnpm --filter @pulse/api start > /tmp/pulse-api.log 2>&1 &
+          pnpm --filter @pulse/worker start > /tmp/pulse-worker.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl --fail http://localhost:3001/api/v1/health/ready; then break; fi
+            sleep 2
+          done
+          pnpm test:acceptance:monitors
+          pnpm test:acceptance:review
+          pnpm test:acceptance:features
+          pnpm test:acceptance:legacy
+
+      - name: Preserve acceptance evidence and service logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-acceptance
+          path: |
+            evidence/*.json
+            /tmp/pulse-*.log
 
   terraform-validate:
     name: Terraform · fmt & validate

@@ -19,8 +19,8 @@ redis_node_type  = "cache.t4g.micro"
 redis_auth_token = "替换为强密码"
 
 # ---- ECS 镜像（首次部署占位，CD 工作流会更新） ----
-api_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/Pulse-api:latest"
-web_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/Pulse-web:latest"
+api_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/pulse-api:latest"
+web_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/pulse-web:latest"
 
 api_desired_count = 1
 web_desired_count = 1
@@ -50,3 +50,22 @@ route53_zone_id  = "ZXXXXXXXXXXXXX"  # 留空则跳过 DNS 记录
 
 # ---- 告警 ----
 alarm_sns_topic_arn = ""  # 留空则不发送告警通知
+
+# Runtime values are existing secret ARNs, never plaintext. Create secrets separately.
+worker_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/pulse-worker:latest"
+api_secret_arns = {
+  DATABASE_URL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/runtime-db"
+  REDIS_URL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/redis"
+  JWT_SECRET = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/jwt"
+  TARGET_SECRET_KEY = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/target-key"
+}
+worker_secret_arns = {
+  DATABASE_URL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/runtime-db"
+  REDIS_URL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/redis"
+  TARGET_SECRET_KEY = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/target-key"
+}
+migration_secret_arns = {
+  DATABASE_URL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/runtime-db"
+  DATABASE_ADMIN_URL = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/admin-db"
+  TARGET_SECRET_KEY = "arn:aws:secretsmanager:us-east-1:123456789012:secret:pulse/target-key"
+}

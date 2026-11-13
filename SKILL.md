@@ -1,3 +1,5 @@
+> 当前产品已定位为 Pulse 可用性监控。按 README、REQUIREMENTS 的 PULSE-BR 与 DESIGN 的 PULSE-D/AT 实施；下列协作规则仅适用于保留的历史模块。
+
 ---
 name: f-u01
 description: Implement or review the F-U01 product workflow, its state transitions, domain invariants, and acceptance evidence.

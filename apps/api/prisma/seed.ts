@@ -37,6 +37,13 @@ type MenuSeed = {
 };
 
 const MENUS: MenuSeed[] = [
+  { id: 'dir_uptime', parentId: null, name: '可用性监控', type: 'DIR', orderNum: 0, path: '/monitors', icon: 'Activity' },
+  { id: 'menu_uptime_overview', parentId: 'dir_uptime', name: '可用性总览', type: 'MENU', orderNum: 1, path: '/monitors/overview', perms: 'monitor:target:list' },
+  { id: 'menu_uptime_targets', parentId: 'dir_uptime', name: '监控目标', type: 'MENU', orderNum: 2, path: '/monitors/targets', perms: 'monitor:target:list' },
+  { id: 'btn_uptime_add', parentId: 'menu_uptime_targets', name: '新建目标', type: 'BUTTON', orderNum: 1, perms: 'monitor:target:add' },
+  { id: 'btn_uptime_edit', parentId: 'menu_uptime_targets', name: '编辑目标', type: 'BUTTON', orderNum: 2, perms: 'monitor:target:edit' },
+  { id: 'btn_uptime_remove', parentId: 'menu_uptime_targets', name: '删除目标', type: 'BUTTON', orderNum: 3, perms: 'monitor:target:remove' },
+
   { id: 'dir_dashboard', parentId: null, name: '仪表盘', type: 'DIR', orderNum: 1, path: '/dashboard', icon: 'LayoutDashboard' },
   { id: 'menu_dashboard', parentId: 'dir_dashboard', name: '工作台', type: 'MENU', orderNum: 1, path: '', perms: 'dashboard:view' },
 
@@ -188,9 +195,13 @@ const ROLES: RoleSeed[] = [
 ];
 
 async function main() {
+  if (process.env.PULSE_RESET_DEMO !== 'true') {
+    throw new Error('Seed deletes demo data. Set PULSE_RESET_DEMO=true only for a disposable demo database.');
+  }
+
   console.log('→ 清空全部业务表 ...');
   await prisma.$executeRawUnsafe(`
-    TRUNCATE TABLE
+    TRUNCATE TABLE mon_notification_delivery, mon_status_page_target, mon_status_page, mon_maintenance_window, mon_alert_event, mon_alert_rule, mon_alert_channel, mon_incident_update, mon_incident, mon_probe_result, mon_target,
       sys_user_oauth, org_membership_role, org_membership_post, org_membership,
       sys_role_menu, sys_role_dept, sys_role, sys_menu, sys_dept, sys_post,
       org_invitation, prj_task, prj_file_share, prj_file, prj_project,

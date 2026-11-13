@@ -29,7 +29,7 @@ export default function RegisterPage() {
       if (data?.requireEmailVerification === false && data?.accessToken) {
         useAuthStore.getState().setToken(data.accessToken);
         await useAuthStore.getState().loadProfile();
-        router.push('/dashboard');
+        router.push(useAuthStore.getState().hasPerm('monitor:target:list') ? '/monitors/overview' : '/dashboard');
         return;
       }
       router.push(`/check-email?email=${encodeURIComponent(d.email)}`);

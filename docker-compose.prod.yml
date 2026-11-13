@@ -32,6 +32,20 @@ services:
       retries: 10
     networks: [internal]
 
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    profiles: [maintenance]
+    command: ["sh","-c","node -r ts-node/register scripts/migrate.ts && node -r ts-node/register scripts/create-app-role.ts && node -r ts-node/register scripts/seed-monitor-menus.ts && node -r ts-node/register scripts/encrypt-target-secrets.ts"]
+    environment:
+      TARGET_SECRET_KEY: ${TARGET_SECRET_KEY}
+      DATABASE_URL: postgresql://${APP_DB_USER}:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      DATABASE_ADMIN_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [internal]
+
   api:
     build:
       context: .
@@ -41,12 +55,12 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     environment:
+      TARGET_SECRET_KEY: ${TARGET_SECRET_KEY}
       NODE_ENV: production
       APP_PORT: 3001
       APP_URL: ${APP_URL}
       WEB_URL: ${WEB_URL}
       DATABASE_URL: postgresql://${APP_DB_USER}:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
-      DATABASE_ADMIN_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       JWT_SECRET: ${JWT_SECRET}
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-1h}
@@ -62,8 +76,25 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:-}
+    volumes:
+      - uploads:/repo/apps/api/.uploads
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
+    networks: [internal]
+
+  retention:
+    profiles: [retention]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    command: ["node","-r","ts-node/register","scripts/retention.ts","--watch"]
+    environment:
+      DATABASE_ADMIN_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      PROBE_RETENTION_MONTHS: ${PROBE_RETENTION_MONTHS:-}
+      PULSE_RETENTION_DROP_APPROVED: ${PULSE_RETENTION_DROP_APPROVED:-false}
+    depends_on:
+      postgres: {condition: service_healthy}
     networks: [internal]
 
   worker:
@@ -75,11 +106,15 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     environment:
+      TARGET_SECRET_KEY: ${TARGET_SECRET_KEY}
       NODE_ENV: production
       DATABASE_URL: postgresql://${APP_DB_USER}:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       PROBE_REGION: ${PROBE_REGION:-local}
       PROBE_CONCURRENCY: ${PROBE_CONCURRENCY:-20}
+      EMAIL_DELIVERY_ENABLED: ${EMAIL_DELIVERY_ENABLED:-false}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
     networks: [internal]
 
   web:
@@ -96,6 +131,7 @@ services:
     networks: [internal]
 
 volumes:
+  uploads:
   pgdata:
   redisdata:
 

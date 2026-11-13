@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Controller,
   Get,
   Post,
@@ -11,6 +12,7 @@ import {
   Req,
   ConflictException,
   BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -28,6 +30,7 @@ import {
 } from './dto/role.dto';
 
 const RESERVED_KEYS = ['OWNER'];
+const isPlatformPermission=(perm:string|null)=>!!perm&&/^(menu:|dict:|config:|logininfor:|monitor:(online|server|cache|job|db):)/.test(perm);
 
 @Controller('roles')
 @UseGuards(OrgContextGuard, PermissionsGuard)
@@ -49,6 +52,17 @@ export class RolesController {
     );
   }
 
+  @Get('menu-options')
+  @RequirePermissions('role:list')
+  async menuOptions(@CurrentOrg() org: OrgContext) {
+    const all=await this.prisma.menu.findMany({where:{status:'NORMAL'},orderBy:{orderNum:'asc'}});
+    const menus=all.filter(m=>!isPlatformPermission(m.perms));
+    const nodes=new Map(menus.map(m=>[m.id,{...m,children:[] as any[]}]));
+    const roots:any[]=[];
+    for(const node of nodes.values()) {if(node.parentId && nodes.has(node.parentId))nodes.get(node.parentId)!.children.push(node);else roots.push(node);}
+    return roots;
+  }
+
   @Get(':id')
   @RequirePermissions('role:list')
   detail(@Param('id') id: string, @CurrentOrg() org: OrgContext) {
@@ -56,14 +70,14 @@ export class RolesController {
       const role = await tx.role.findFirst({
         where: { id, organizationId: org.organizationId },
         include: {
-          menus: { select: { menuId: true } },
+            menus: { select: { menuId: true,menu:{select:{perms:true}} } },
           depts: { select: { deptId: true } },
         },
       });
       if (!role) return null;
       return {
         ...role,
-        menuIds: role.menus.map((m) => m.menuId),
+          menuIds: role.menus.filter(m=>!isPlatformPermission(m.menu.perms)).map((m) => m.menuId),
         deptIds: role.depts.map((d) => d.deptId),
       };
     });
@@ -81,6 +95,7 @@ export class RolesController {
     if (RESERVED_KEYS.includes(key)) {
       throw new BadRequestException({ code: 'ROLE_KEY_RESERVED', message: '该角色标识为系统保留' });
     }
+    if (!org.roleKeys.includes('OWNER')) throw new ForbiddenException('仅 OWNER 可更改角色定义及授权');
     return this.prisma.withOrg(org.organizationId, async (tx) => {
       const role = await tx.role.create({
         data: {
@@ -119,10 +134,15 @@ export class RolesController {
     @CurrentUser() me: { id: string },
     @Req() req: Request,
   ) {
+    if (!org.roleKeys.includes('OWNER')) throw new ForbiddenException('仅 OWNER 可更改角色定义及授权');
     return this.prisma.withOrg(org.organizationId, async (tx) => {
       const before = await tx.role.findFirst({
         where: { id, organizationId: org.organizationId },
       });
+      if (!before) throw new NotFoundException({ code: 'ROLE_NOT_FOUND', message: '角色不存在' });
+      if (before.key === 'OWNER' && dto.status === 'DISABLED') {
+        throw new ConflictException({ code: 'ROLE_PROTECTED', message: '有效 OWNER 角色不可停用' });
+      }
       const updated = await tx.role.update({
         where: { id },
         data: {
@@ -161,10 +181,13 @@ export class RolesController {
     @CurrentUser() me: { id: string },
     @Req() req: Request,
   ) {
+    if (!org.roleKeys.includes('OWNER')) throw new ForbiddenException('仅 OWNER 可更改角色定义及授权');
     return this.prisma.withOrg(org.organizationId, async (tx) => {
       // 菜单为全局模板，校验 id 全部存在
-      const menus = await tx.menu.count({ where: { id: { in: dto.menuIds } } });
-      if (menus !== new Set(dto.menuIds).size) {
+        if(!await tx.role.findFirst({where:{id,organizationId:org.organizationId},select:{id:true}}))throw new NotFoundException('角色不存在');
+      const menus = await tx.menu.findMany({ where: { id: { in: dto.menuIds } },select:{perms:true} });
+      if(menus.some(m=>isPlatformPermission(m.perms)))throw new ForbiddenException('平台权限不能授予租户角色');
+      if (menus.length !== new Set(dto.menuIds).size) {
         throw new BadRequestException({ code: 'MENU_INVALID', message: '存在无效菜单' });
       }
       await tx.roleMenu.deleteMany({ where: { roleId: id } });
@@ -201,6 +224,7 @@ export class RolesController {
     @CurrentUser() me: { id: string },
     @Req() req: Request,
   ) {
+    if (!org.roleKeys.includes('OWNER')) throw new ForbiddenException('仅 OWNER 可更改角色定义及授权');
     return this.prisma.withOrg(org.organizationId, async (tx) => {
       const depts = await tx.dept.count({
         where: { id: { in: dto.deptIds }, organizationId: org.organizationId },
@@ -240,6 +264,7 @@ export class RolesController {
     @CurrentUser() me: { id: string },
     @Req() req: Request,
   ) {
+    if (!org.roleKeys.includes('OWNER')) throw new ForbiddenException('仅 OWNER 可更改角色定义及授权');
     return this.prisma.withOrg(org.organizationId, async (tx) => {
       const role = await tx.role.findFirst({
         where: { id, organizationId: org.organizationId },

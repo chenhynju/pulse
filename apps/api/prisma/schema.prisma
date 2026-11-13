@@ -898,6 +898,8 @@ model ProbeResult {
   @@index([targetId, time(sort: Desc)])
   @@index([organizationId, time(sort: Desc)])
   @@map("mon_probe_result")
+  maintenance Boolean @default(false)
+
 }
 
 model Incident {
@@ -1104,4 +1106,21 @@ enum AlertState {
 enum StatusPageVisibility {
   PUBLIC
   UNLISTED
+}
+
+// Durable at-least-once notification intents; payload never contains channel credentials.
+model NotificationDelivery {
+ id String @id
+ organizationId String @map("organization_id")
+ channelId String @map("channel_id")
+ payload Json
+ status String @default("PENDING")
+ attempts Int @default(0)
+ dueAt DateTime @default(now()) @db.Timestamptz(6) @map("due_at")
+ leaseUntil DateTime? @db.Timestamptz(6) @map("lease_until")
+ lastError String? @map("last_error")
+ createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+ deliveredAt DateTime? @db.Timestamptz(6) @map("delivered_at")
+ @@index([status,dueAt])
+ @@map("mon_notification_delivery")
 }

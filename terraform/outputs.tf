@@ -46,3 +46,6 @@ output "redis_endpoint" {
 output "cloudwatch_dashboard_url" {
   value = "https://${var.aws_region}.console.aws.amazon.com/cloudwatch/home?region=${var.aws_region}#dashboards:name=${aws_cloudwatch_dashboard.main.dashboard_name}"
 }
+
+output "ecs_worker_service" { value = aws_ecs_service.worker.name }
+output "ecr_worker_repo" { value = aws_ecr_repository.worker.repository_url }

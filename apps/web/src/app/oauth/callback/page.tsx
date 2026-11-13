@@ -12,7 +12,7 @@ export default function OAuthCallbackPage() {
     const token = new URLSearchParams(window.location.search).get('token');
     if (token) {
       setToken(token);
-      loadProfile().then(() => router.push('/dashboard'));
+      loadProfile().then(() => router.push(useAuthStore.getState().hasPerm('monitor:target:list') ? '/monitors/overview' : '/dashboard'));
     } else {
       router.push('/login');
     }

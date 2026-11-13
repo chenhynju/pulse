@@ -1,0 +1,29 @@
+{
+  "environment": "real isolated PostgreSQL + local HTTP webhook; expired lease simulates interrupted sender",
+  "checks": [
+    {
+      "name": "webhook 503 persists retry and backoff",
+      "status": "PASSED"
+    },
+    {
+      "name": "retry recovers with delivered timestamp",
+      "status": "PASSED"
+    },
+    {
+      "name": "expired sending lease is reclaimed and delivered",
+      "status": "PASSED"
+    },
+    {
+      "name": "expired lease cannot exceed retry budget",
+      "status": "PASSED"
+    },
+    {
+      "name": "stale lease completion cannot overwrite newer attempt",
+      "status": "PASSED"
+    },
+    {
+      "name": "delivery rows remain fail-closed without organization context",
+      "status": "PASSED"
+    }
+  ]
+}

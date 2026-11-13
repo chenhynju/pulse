@@ -1,59 +1,27 @@
-/**
- * 创建应用专用最小权限数据库角色 Pulse_app（NOSUPERUSER / NOBYPASSRLS）。
- * RLS 只对非超级用户且无 BYPASSRLS 的角色真正生效。
- *
- * 运行：npx ts-node --transpile-only scripts/create-app-role.ts
- * 幂等：角色已存在时补齐密码与授权。
- */
-import { PrismaClient } from '@prisma/client';
+/** Bootstrap a non-owner application login from explicit environment URLs. */
 import 'dotenv/config';
-
-const prisma = new PrismaClient();
-
-const APP_ROLE = 'Pulse_app';
-const APP_PWD = 'Pulse_app_pwd';
-
-// 表 owner：取管理连接串用户名（嵌入式为 Pulse，本机安装通常为 postgres）
-const adminUrl = process.env.DATABASE_ADMIN_URL ?? process.env.DATABASE_URL ?? '';
-const TABLE_OWNER = decodeURIComponent(
-  adminUrl.replace(/^[a-zA-Z]+:\/\/([^:]+):.*$/, '$1'),
-);
-
+import { PrismaClient } from '@prisma/client';
+if (!process.env.DATABASE_ADMIN_URL || !process.env.DATABASE_URL) throw new Error('DATABASE_ADMIN_URL and DATABASE_URL are required');
+const adminUrl = new URL(process.env.DATABASE_ADMIN_URL);
+const appUrl = new URL(process.env.DATABASE_URL);
+const role = decodeURIComponent(appUrl.username);
+const owner = decodeURIComponent(adminUrl.username);
+if (!role || role === owner) throw new Error('Application role must differ from database administrator');
+const ident = (v:string) => '"' + v.replace(/"/g, '""') + '"';
+const literal = (v:string) => "'" + v.replace(/'/g, "''") + "'";
+const prisma = new PrismaClient({datasources:{db:{url:process.env.DATABASE_ADMIN_URL}}});
 async function main() {
-  await prisma.$executeRawUnsafe(`DO $$
-  BEGIN
-    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${APP_ROLE}') THEN
-      CREATE ROLE ${APP_ROLE} LOGIN PASSWORD '${APP_PWD}'
-        NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
-    ELSE
-      ALTER ROLE ${APP_ROLE} LOGIN PASSWORD '${APP_PWD}'
-        NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
-    END IF;
-  END $$;`);
-
-  await prisma.$executeRawUnsafe('GRANT USAGE, CREATE ON SCHEMA public TO Pulse_app');
-  await prisma.$executeRawUnsafe('GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO Pulse_app');
-  await prisma.$executeRawUnsafe('GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO Pulse_app');
-
-  // 未来 db push 新建表（owner=Pulse）时自动授权
-  await prisma.$executeRawUnsafe(`
-    ALTER DEFAULT PRIVILEGES FOR ROLE ${TABLE_OWNER} IN SCHEMA public
-      GRANT ALL PRIVILEGES ON TABLES TO Pulse_app`);
-  await prisma.$executeRawUnsafe(`
-    ALTER DEFAULT PRIVILEGES FOR ROLE ${TABLE_OWNER} IN SCHEMA public
-      GRANT ALL PRIVILEGES ON SEQUENCES TO Pulse_app`);
-
-  const rows: any = await prisma.$queryRaw`
-    SELECT rolname, rolsuper, rolbypassrls FROM pg_roles
-    WHERE rolname IN ('Pulse', 'Pulse_app') ORDER BY rolname`;
-  console.log('roles:', rows);
-  console.log('Pulse_app ready (use it in DATABASE_URL; admin scripts use DATABASE_ADMIN_URL).');
+  const existing = await prisma.$queryRaw<{rolname:string}[]>`SELECT rolname FROM pg_roles WHERE rolname=${role}`;
+  const password = decodeURIComponent(appUrl.password);
+  if (!password) throw new Error('Application password must be provided in DATABASE_URL');
+  await prisma.$executeRawUnsafe(`${existing.length ? 'ALTER' : 'CREATE'} ROLE ${ident(role)} LOGIN PASSWORD ${literal(password)} NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE INHERIT`);
+  await prisma.$executeRawUnsafe(`GRANT pulse_runtime TO ${ident(role)} WITH INHERIT TRUE`);
+  await prisma.$executeRawUnsafe(`REVOKE CREATE ON SCHEMA public FROM ${ident(role)}`);
+  await prisma.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO ${ident(role)}`);
+  await prisma.$executeRawUnsafe(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${ident(role)}`);
+  await prisma.$executeRawUnsafe(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${ident(role)}`);
+  await prisma.$executeRawUnsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ident(role)}`);
+  await prisma.$executeRawUnsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${ident(role)}`);
+  console.log('Application database role prepared; run enable-rls before starting the API.');
 }
-
-main()
-  .then(() => prisma.$disconnect())
-  .catch(async (e) => {
-    console.error(e);
-    await prisma.$disconnect();
-    process.exit(1);
-  });
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>prisma.$disconnect());

@@ -1,3 +1,4 @@
+import { hasPermission } from '../../common/util/perms';
 import {
   Controller,
   Get,
@@ -70,6 +71,7 @@ export class NoticesController {
       const notices = await tx.notice.findMany({
         where: {
           organizationId: org.organizationId,
+          ...(!org.roleKeys.includes('OWNER') && !hasPermission(org.perms,'notice:add') ? {status:CommonStatus.NORMAL} : {}),
           ...(title ? { title: { contains: title } } : {}),
           ...(type ? { type } : {}),
         },
@@ -114,7 +116,7 @@ export class NoticesController {
   ) {
     return this.prisma.withOrgUser(org.organizationId, me.id, async (tx) => {
       const notice = await tx.notice.findFirst({
-        where: { id, organizationId: org.organizationId },
+        where: { id, organizationId: org.organizationId, ...(!org.roleKeys.includes('OWNER') && !hasPermission(org.perms,'notice:add') ? {status:CommonStatus.NORMAL} : {}) },
       });
       if (!notice) throw new NotFoundException({ code: 'NOT_FOUND', message: '公告不存在' });
       const read = await tx.noticeRead.findFirst({ where: { noticeId: id, userId: me.id } });
@@ -170,7 +172,7 @@ export class NoticesController {
   ) {
     return this.prisma.withOrgUser(org.organizationId, me.id, async (tx) => {
       const existing = await tx.notice.findFirst({
-        where: { id, organizationId: org.organizationId },
+        where: { id, organizationId: org.organizationId, ...(!org.roleKeys.includes('OWNER') && !hasPermission(org.perms,'notice:add') ? {status:CommonStatus.NORMAL} : {}) },
       });
       if (!existing) throw new NotFoundException({ code: 'NOT_FOUND', message: '公告不存在' });
 
@@ -236,7 +238,7 @@ export class NoticesController {
   ) {
     return this.prisma.withOrgUser(org.organizationId, me.id, async (tx) => {
       const notice = await tx.notice.findFirst({
-        where: { id, organizationId: org.organizationId },
+        where: { id, organizationId: org.organizationId, ...(!org.roleKeys.includes('OWNER') && !hasPermission(org.perms,'notice:add') ? {status:CommonStatus.NORMAL} : {}) },
         select: { id: true },
       });
       if (!notice) throw new NotFoundException({ code: 'NOT_FOUND', message: '公告不存在' });

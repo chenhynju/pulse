@@ -204,3 +204,28 @@ variable "alarm_sns_topic_arn" {
   type        = string
   default     = ""
 }
+
+variable "worker_image" { type = string }
+variable "api_secret_arns" {
+  type        = map(string)
+  description = "Existing Secrets Manager/SSM ARNs. Never put values here. Runtime excludes DATABASE_ADMIN_URL."
+  validation {
+    condition     = alltrue([for key in ["DATABASE_URL", "REDIS_URL", "JWT_SECRET", "TARGET_SECRET_KEY"] : contains(keys(var.api_secret_arns), key)]) && !contains(keys(var.api_secret_arns), "DATABASE_ADMIN_URL")
+    error_message = "Runtime requires DATABASE_URL, REDIS_URL, JWT_SECRET secret ARNs and must exclude administrator credentials."
+  }
+}
+variable "worker_secret_arns" {
+  type = map(string)
+  validation {
+    condition     = alltrue([for key in ["DATABASE_URL", "REDIS_URL", "TARGET_SECRET_KEY"] : contains(keys(var.worker_secret_arns), key)]) && !contains(keys(var.worker_secret_arns), "DATABASE_ADMIN_URL")
+    error_message = "Worker requires runtime DB/Redis secret ARNs; no administrator secret."
+  }
+}
+
+variable "migration_secret_arns" {
+  type = map(string)
+  validation {
+    condition     = alltrue([for key in ["DATABASE_ADMIN_URL", "DATABASE_URL", "TARGET_SECRET_KEY"] : contains(keys(var.migration_secret_arns), key)])
+    error_message = "Management task requires administrator and application URL secret ARNs."
+  }
+}

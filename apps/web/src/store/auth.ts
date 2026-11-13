@@ -1,3 +1,4 @@
+import { useImStore } from './im';
 import { create } from 'zustand';
 import { api } from '@/lib/api';
 
@@ -18,6 +19,7 @@ interface AuthUser {
   email: string;
   name: string;
   avatarUrl?: string;
+  isPlatformAdmin?: boolean;
 }
 
 interface AuthState {
@@ -58,12 +60,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setCurrentOrg: async (id) => {
+    const previous = get().currentOrgId;
+    if (!get().organizations.some(o=>o.id===id && o.membershipStatus==='ACTIVE')) throw new Error('组织成员资格无效');
+    useImStore.setState({conversations:[],messages:[],currentConversationId:null});
     localStorage.setItem('current_org_id', id);
-    set({ currentOrgId: id });
-    await get().loadOrgContext();
+    set({ currentOrgId: id, perms: [], roleKeys: [] });
+    try { await get().loadOrgContext(); } catch(e) { if(previous) {localStorage.setItem('current_org_id',previous);set({currentOrgId:previous});await get().loadOrgContext();} throw e; }
   },
 
   logout: () => {
+    useImStore.setState({conversations:[],messages:[],currentConversationId:null});
     localStorage.removeItem('access_token');
     localStorage.removeItem('current_org_id');
     set({
@@ -78,33 +84,35 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   loadProfile: async () => {
     const { data } = await api.get('/users/me');
-    const organizations: MembershipOrg[] = data.organizations ?? [];
+    const organizations: MembershipOrg[] = (data.organizations ?? []).filter((o:MembershipOrg)=>o.membershipStatus==='ACTIVE' && o.status==='ACTIVE');
     set({
       user: {
         id: data.id,
         email: data.email,
         name: data.name,
         avatarUrl: data.avatarUrl,
+        isPlatformAdmin:data.isPlatformAdmin,
       },
       organizations,
     });
 
-    if (!get().currentOrgId && organizations.length > 0) {
+    if (!organizations.some(o=>o.id===get().currentOrgId) && organizations.length > 0) {
       await get().setCurrentOrg(organizations[0].id);
-    } else {
+    } else if (organizations.length) {
       await get().loadOrgContext();
-    }
+    } else { localStorage.removeItem('current_org_id'); set({currentOrgId:null,perms:[],roleKeys:[]}); }
   },
 
   loadOrgContext: async () => {
     const orgId = get().currentOrgId;
     if (!orgId) return;
     const { data } = await api.get('/organizations/current');
-    set({ perms: data.perms ?? [], roleKeys: data.roleKeys ?? [] });
+    if (get().currentOrgId === orgId) set({ perms: data.perms ?? [], roleKeys: data.roleKeys ?? [] });
   },
 
   hasPerm: (p) => {
-    const { perms, roleKeys } = get();
+    const { perms, roleKeys, user } = get();
+    if(/^(menu:|dict:|config:|logininfor:|platform:|monitor:(online|server|cache|job|db):)/.test(p))return !!user?.isPlatformAdmin;
     if (roleKeys.includes('OWNER')) return true;
     return matchPerm(perms, p);
   },

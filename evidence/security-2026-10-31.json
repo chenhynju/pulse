@@ -1,0 +1,49 @@
+{
+  "database": "isolated fresh migration + synthetic seed",
+  "checks": [
+    {
+      "name": "runtime security startup contract",
+      "status": "PASSED"
+    },
+    {
+      "name": "runtime cannot disable RLS",
+      "status": "PASSED"
+    },
+    {
+      "name": "runtime cannot create arbitrary tables",
+      "status": "PASSED"
+    },
+    {
+      "name": "runtime automatically prepares current + future partitions",
+      "status": "PASSED"
+    },
+    {
+      "name": "partition RLS with explicit SELECT: mon_probe_result_2026_10",
+      "status": "PASSED"
+    },
+    {
+      "name": "partition RLS with explicit SELECT: mon_probe_result_2026_11",
+      "status": "PASSED"
+    },
+    {
+      "name": "partition RLS with explicit SELECT: mon_probe_result_2026_12",
+      "status": "PASSED"
+    },
+    {
+      "name": "partition RLS with explicit SELECT: mon_probe_result_gap_20261130_160000",
+      "status": "PASSED"
+    },
+    {
+      "name": "RLS positive control: authorized context sees own row",
+      "status": "PASSED"
+    },
+    {
+      "name": "UTC boundary writes route without a timezone gap",
+      "status": "PASSED"
+    },
+    {
+      "name": "startup fails if a migrated table loses RLS",
+      "status": "PASSED"
+    }
+  ]
+}

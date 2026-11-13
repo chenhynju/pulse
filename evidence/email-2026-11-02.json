@@ -1,0 +1,8 @@
+{
+  "environment": "real Resend API; one explicitly authorized recipient; stable idempotency key",
+  "httpStatus": 200,
+  "providerAccepted": true,
+  "providerId": "01a19a61-c229-72c1-9530-3104433e8023",
+  "error": null,
+  "inboxConfirmed": false
+}

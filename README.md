@@ -1,9 +1,13 @@
 # Pulse — Multi-tenant Uptime Monitoring & Alerting
 
+当前操作见 [FEATURES.md](FEATURES.md)；最新八项交付状态与验证边界见 [2026-11-02报告](evidence/DELIVERY-2026-11-02.md)。
+
 Pulse is a hosted availability monitoring platform: schedule HTTP/API/TCP/DNS/TLS
-probes against your endpoints, store high-cardinality time series, visualize SLA
-metrics on a dashboard and a public status page, and route alerts to Slack,
-email, and generic webhooks with dedupe and cooldown.
+probes against your endpoints, store high-cardinality time series, visualize sampled availability
+metrics on a dashboard, and evaluate alerts with dedupe and cooldown. Slack and
+generic webhook dispatch use a durable retry outbox. Public status pages, configuration UI,
+elapsed-time SLA reports, HTTP phase timings and an opt-in Resend adapter are implemented locally;
+real provider delivery and production deployment require separate acceptance.
 
 It ships as a pnpm monorepo on a NestJS + Next.js + PostgreSQL + Redis stack,
 with multi-tenancy, RBAC, auth, billing, and audit scaffolding inherited from
@@ -18,7 +22,7 @@ DevOps depth:
 
 - quantifiable uptime SLA from time-series aggregates
 - alert governance with `dedupeKey + cooldown` to prevent alert storms
-- public status page with an incident timeline
+- incident lifecycle with recovery history and explicitly published status pages
 - self-hosted time-series partitioning and retention (drop-partition, not
   row-by-row DELETE)
 - the prober eats its own dog food: the platform's system metrics flow through
@@ -46,14 +50,14 @@ Three independently deployable processes:
 | Process | Directory | Role |
 | --- | --- | --- |
 | `@pulse/api` | [apps/api](apps/api) | NestJS REST API, auth/RBAC, tenant RLS, billing, WebSocket gateway |
-| `@pulse/web` | [apps/web](apps/web) | Next.js 14 App Router dashboard + public status page (Recharts) |
+| `@pulse/web` | [apps/web](apps/web) | Next.js 14 dashboard, monitoring configuration, SLA diagnostics, public status page |
 | `@pulse/worker` | [apps/worker](apps/worker) | Standalone NestJS context (no HTTP), BullMQ scheduler + probe processors |
 
 Data layer:
 
 - **PostgreSQL 16** as the single source of truth. `mon_probe_result` is a
   declarative **RANGE-partitioned table by month** (composite PK `(time, id)`),
-  with an auto-partition trigger and a drop-partition retention function — see
+  with administrator-prepared partitions and a drop-partition retention function — see
   [apps/api/prisma/sql/probe_result_partitioning.sql](apps/api/prisma/sql/probe_result_partitioning.sql).
   Phase 2 swaps in TimescaleDB hypertables/continuous aggregates behind the
   same Prisma model.
@@ -83,32 +87,51 @@ Isolation discipline: the monitor domain references scaffolding identities
 into the legacy collaboration tables (`prj_*`, `im_*`, `sys_dept`, `sys_post`),
 so the legacy domain can be deleted wholesale later without touching monitors.
 
-## Quick start
+## 使用与本地启动
 
-Prerequisites: Node >= 20, pnpm 9, Docker (for local Postgres/Redis).
+当前产品是**多租户可用性监控**；历史协作模块保留，完整使用说明见 [USAGE.md](USAGE.md)。
+本轮盘点、重构、测试覆盖和未验证项见 [最新验收报告](evidence/REVIEW-2026-10-31.md)。
 
-```bash
-# 1. Install workspace deps (also links the new @pulse/worker package)
-pnpm install
+需要 Node >=20、pnpm、持久 PostgreSQL 16、Redis >=6.2（建议 7）。Windows 可使用原生 PostgreSQL 与 WSL Redis；Docker 是可选方案，已有服务不要重复初始化。
 
-# 2. Start infra (Postgres :5432 in Docker, or use apps/api/scripts embedded-postgres on :5434)
-docker compose up -d
-
-# 3. Generate both Prisma clients (api default + worker-specific output)
-pnpm --filter @pulse/api exec prisma generate
-pnpm --filter @pulse/worker exec prisma generate --schema ../../api/prisma/schema.prisma
-
-# 4. Apply migrations (mon_probe_result is already partitioned in the baseline
-#    migration; reference DDL lives in apps/api/prisma/sql/probe_result_partitioning.sql)
-pnpm db:migrate
-
-# 5. Seed + enforce RLS
+```powershell
+pnpm install --frozen-lockfile
+Copy-Item apps/api/.env.example apps/api/.env
+Copy-Item apps/worker/.env.example apps/worker/.env
+# 编辑两份环境文件：同一个 DATABASE_URL（非超级用户）、REDIS_URL、TARGET_SECRET_KEY。
+# TARGET_SECRET_KEY 是32字节随机hex；API/worker必须相同，已有安装不得随意替换。
+# API 另设 DATABASE_ADMIN_URL，仅管理脚本读取；WEB_URL=http://localhost:3000。
+pnpm db:generate
+pnpm db:deploy
+# 首次建立应用账号：管理员先建数据库，再执行以下脚本，密码取自环境文件。
+pnpm --filter @pulse/api exec ts-node scripts/create-app-role.ts
+pnpm db:rls
+pnpm --filter @pulse/api exec ts-node scripts/seed-monitor-menus.ts
+pnpm db:prepare-partitions
+pnpm db:encrypt-targets
+# 可选：仅一次性演示库使用。此操作会清空旧脚手架数据，不能用于已有安装。
+$env:PULSE_RESET_DEMO='true'
 pnpm db:seed
-pnpm --filter @pulse/api exec ts-node scripts/enable-rls.ts
-
-# 6. Run all three processes
-pnpm dev            # api :3001, web :3000, worker (no port)
+Remove-Item Env:PULSE_RESET_DEMO
+pnpm dev
 ```
+
+打开 [本地 Pulse](http://localhost:3000)。合成种子管理员 `owner@acme.dev / Passw0rd!`；仅适用于演示库。
+登录 → 监控目标 → 新建 HTTP/TCP/DNS/TLS 目标 → 等待调度同步（最多约 60 秒）和一次探测 → 可用性总览。
+暂停后可恢复，删除前必须暂停。窗口统计覆盖该窗口全部探测样本，图表按时间桶聚合；仍不是时间加权 SLA。
+
+```powershell
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+# 需运行 API、worker、演示数据；专项脚本使用本地 6386 Redis，可通过 PROBE_REDIS_PORT 覆盖。
+pnpm test:acceptance:monitors
+```
+
+迁移内安装完整RLS、受控分区维护函数及持久通知表；API/worker启动会拒绝不安全角色或缺失RLS。worker启动和每次调度同步预建当前月+未来两月，管理员也可执行 `pnpm db:prepare-partitions`。旧时区边界空档由独立RLS分区补齐，保留已有数据。
+PostgreSQL 在插入触发器之前完成分区路由，因此不能依赖 BEFORE INSERT 自动补建缺失分区。
+应用连接不能使用超级用户或 BYPASSRLS。当前 worker 维护上下文允许跨组织，必须部署在受信任进程和受控网络中。
 
 ## Roadmap
 
@@ -118,7 +141,8 @@ pnpm dev            # api :3001, web :3000, worker (no port)
 - [x] Rule engine: five rule types, dedupe + cooldown, notifier service
 - [x] API + web: target CRUD, live dashboard (Recharts)
 - [ ] Per-phase timing (DNS/TCP/TLS/TTFB) via undici diagnostics channel
-- [ ] Slack / Email / Webhook dispatchers and incident auto-open/resolve
+- [x] Slack/Webhook durable delivery intents + bounded retry + incident auto-open/resolve
+- [ ] Email delivery (currently log-only), rule/channel/maintenance configuration UI
 - [ ] Public status page
 - [ ] Grafana datasource + provisioned dashboard JSON (dual-track dashboards)
 - [ ] TimescaleDB hypertable migration + continuous aggregates (1m/5m/1h)
@@ -137,3 +161,11 @@ delete later") and are not referenced by the monitor domain.
 NestJS 10 · Next.js 14 (App Router) · Prisma 5 · PostgreSQL 16 · Redis 7 ·
 BullMQ 5 · socket.io · Tailwind + shadcn-style components · Recharts ·
 Docker/Compose · Terraform (AWS ECS) · GitHub Actions
+
+## 2026-10-31 Review 修复
+
+平台运维、全局菜单/字典/参数/登录日志只对平台超管开放；组织 OWNER 不等于平台超管。角色定义/授权由 OWNER 管理，ADMIN 分配角色不得超过自身权限且不能授予或撤销 OWNER。
+
+目标凭据使用 AES-256-GCM 加密，列表和总览不返回 Headers/Body，只读详情也不返回；有编辑权限的详情才解密。通知通过数据库持久投递表执行，支持重试和过期租约恢复，属于至少一次语义，接收方按 deliveryId 去重。EMAIL 尚未实现，显示 UNSUPPORTED。保留期清理默认关闭，不会自动删除已有数据。
+
+数据库已做备份后在本地应用安全迁移。Docker/ECS源码已修复并通过Terraform validate；本机无Docker，镜像和云部署仍需在CI/目标环境验收。

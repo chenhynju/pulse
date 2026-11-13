@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 export const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1',
+  baseURL: process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV==='production'?'/api/v1':'http://localhost:3001/api/v1'),
   withCredentials: true,
 });
 
@@ -20,7 +20,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    if (err.response?.status === 401 && !/^\/?auth\//.test(err.config?.url ?? '') && !/billing\/webhook/.test(err.config?.url ?? '')) {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('access_token');
         localStorage.removeItem('current_org_id');

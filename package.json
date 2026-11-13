@@ -15,9 +15,21 @@
     "build": "pnpm -r run build",
     "lint": "pnpm -r run lint",
     "db:generate": "pnpm --filter @pulse/api exec prisma generate",
-    "db:migrate": "pnpm --filter @pulse/api exec prisma migrate dev",
-    "db:deploy": "pnpm --filter @pulse/api exec prisma migrate deploy",
-    "db:seed": "pnpm --filter @pulse/api exec ts-node prisma/seed.ts"
+    "db:migrate": "pnpm --filter @pulse/api exec ts-node scripts/migrate.ts --dev",
+    "db:deploy": "pnpm --filter @pulse/api exec ts-node scripts/migrate.ts",
+    "db:seed": "pnpm --filter @pulse/api exec ts-node prisma/seed.ts",
+    "test": "pnpm --filter @pulse/api test && pnpm --filter @pulse/worker test",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "db:rls": "pnpm --filter @pulse/api exec ts-node scripts/enable-rls.ts",
+    "db:prepare-partitions": "pnpm --filter @pulse/api exec ts-node scripts/prepare-partitions.ts",
+    "test:acceptance:monitors": "pnpm --filter @pulse/api exec ts-node --transpile-only scripts/acceptance-monitors.ts",
+    "test:acceptance:review": "pnpm --filter @pulse/api exec ts-node --transpile-only scripts/acceptance-review.ts",
+    "db:encrypt-targets": "pnpm --filter @pulse/api exec ts-node scripts/encrypt-target-secrets.ts",
+    "test:acceptance:legacy": "pnpm --filter @pulse/api exec ts-node --transpile-only scripts/acceptance.ts && pnpm --filter @pulse/api exec ts-node --transpile-only scripts/acceptance-im.ts && pnpm --filter @pulse/api exec ts-node --transpile-only scripts/acceptance-system.ts",
+    "db:retention": "pnpm --filter @pulse/api exec ts-node scripts/retention.ts",
+    "test:acceptance:features": "pnpm --filter @pulse/api exec ts-node --transpile-only scripts/acceptance-features.ts",
+    "test:acceptance:delivery": "pnpm --filter @pulse/api exec ts-node --transpile-only scripts/acceptance-delivery.ts",
+    "test:acceptance:retention": "pnpm --filter @pulse/api exec ts-node --transpile-only scripts/acceptance-retention.ts"
   },
   "engines": {
     "node": ">=20"

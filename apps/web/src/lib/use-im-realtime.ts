@@ -1,11 +1,11 @@
-﻿﻿'use client';
+﻿'use client';
 import { useEffect, useRef } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { useAuthStore } from '@/store/auth';
 import { useImStore } from '@/store/im';
 import { api } from '@/lib/api';
 
-const socketOrigin = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:3001';
+const socketOrigin = process.env.NEXT_PUBLIC_WS_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1','') || (process.env.NODE_ENV==='production'?'':'http://localhost:3001');
 
 let sharedSocket: Socket | null = null;
 let socketRefCount = 0;

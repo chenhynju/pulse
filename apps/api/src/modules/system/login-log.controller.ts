@@ -1,3 +1,4 @@
+import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import {
   Controller,
   Get,
@@ -23,7 +24,7 @@ import { AuditService, BusinessType } from '../audit/audit.service';
  * 分页返回，支持按账号/IP/状态过滤；可单条删除或清空。
  */
 @Controller('login-logs')
-@UseGuards(OrgContextGuard, PermissionsGuard)
+@UseGuards(PlatformAdminGuard)
 export class LoginLogController {
   constructor(
     private readonly prisma: PrismaService,

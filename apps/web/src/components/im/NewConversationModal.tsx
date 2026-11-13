@@ -1,4 +1,4 @@
-﻿﻿'use client';
+﻿'use client';
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/store/auth';
 import { api } from '@/lib/api';
@@ -12,6 +12,8 @@ interface Member {
 }
 
 export default function NewConversationModal({ onClose }: { onClose: () => void }) {
+  const [error,setError]=useState('');
+  const me=useAuthStore(s=>s.user?.id);
   const [members, setMembers] = useState<Member[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [groupTitle, setGroupTitle] = useState('');
@@ -21,10 +23,10 @@ export default function NewConversationModal({ onClose }: { onClose: () => void 
 
   useEffect(() => {
     if (!currentOrgId) return;
-    api.get('/members')
-      .then((res) => setMembers(res.data?.list ?? res.data ?? []))
-      .catch(() => setMembers([]));
-  }, [currentOrgId]);
+    api.get('/conversations/contacts')
+      .then((res) => setMembers(res.data ?? []))
+      .catch(() => {setMembers([]);setError('成员加载失败，请重试');});
+  }, [currentOrgId,me]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
@@ -33,6 +35,8 @@ export default function NewConversationModal({ onClose }: { onClose: () => void 
   };
 
   const create = async () => {
+    setError('');
+    try {
     if (mode === 'direct') {
       if (selectedIds.length !== 1) return;
       const res = await api.post('/conversations/direct', { userId: selectedIds[0] });
@@ -43,6 +47,7 @@ export default function NewConversationModal({ onClose }: { onClose: () => void 
       router.push(`/im?c=${res.data.id}`);
     }
     onClose();
+    } catch { setError('创建会话失败，请重试'); }
   };
 
   return (
@@ -76,6 +81,7 @@ export default function NewConversationModal({ onClose }: { onClose: () => void 
             />
           </div>
         )}
+        {error ? <p role="alert" className="p-3 text-red-600">{error}</p> : null}
         <div className="flex-1 overflow-y-auto p-2">
           {members.map((m) => (
             <label

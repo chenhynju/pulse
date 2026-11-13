@@ -1,0 +1,153 @@
+{
+  "environment": "local synthetic real PostgreSQL/Redis/worker",
+  "checks": [
+    {
+      "name": "anonymous rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "foreign organization header rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "member lacks monitor permission",
+      "status": "PASSED"
+    },
+    {
+      "name": "invalid status returns 400",
+      "status": "PASSED"
+    },
+    {
+      "name": "invalid HTTP scheme rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "create persisted",
+      "status": "PASSED"
+    },
+    {
+      "name": "credentials encrypted in database",
+      "status": "PASSED"
+    },
+    {
+      "name": "detail persisted",
+      "status": "PASSED"
+    },
+    {
+      "name": "foreign resource hidden",
+      "status": "PASSED"
+    },
+    {
+      "name": "foreign results hidden",
+      "status": "PASSED"
+    },
+    {
+      "name": "active delete rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "type mutation rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "clear optional configuration persisted",
+      "status": "PASSED"
+    },
+    {
+      "name": "RLS fail closed",
+      "status": "PASSED"
+    },
+    {
+      "name": "RLS foreign target hidden",
+      "status": "PASSED"
+    },
+    {
+      "name": "worker real HTTP UP persisted",
+      "status": "PASSED"
+    },
+    {
+      "name": "direct partition RLS (SELECT privilege granted) mon_probe_result_2026_10",
+      "status": "PASSED"
+    },
+    {
+      "name": "direct partition RLS (SELECT privilege granted) mon_probe_result_2026_11",
+      "status": "PASSED"
+    },
+    {
+      "name": "direct partition RLS (SELECT privilege granted) mon_probe_result_2026_12",
+      "status": "PASSED"
+    },
+    {
+      "name": "direct partition RLS (SELECT privilege granted) mon_probe_result_gap_20261130_160000",
+      "status": "PASSED"
+    },
+    {
+      "name": "maintenance preserves samples and mutes alerts",
+      "status": "PASSED"
+    },
+    {
+      "name": "failure creates FIRING alert and incident",
+      "status": "PASSED"
+    },
+    {
+      "name": "incident persisted",
+      "status": "PASSED"
+    },
+    {
+      "name": "notification failure remains durably queued",
+      "status": "PASSED"
+    },
+    {
+      "name": "durable notification retry and recovery delivery",
+      "status": "PASSED"
+    },
+    {
+      "name": "recovery resolves incident",
+      "status": "PASSED"
+    },
+    {
+      "name": "latest samples chronological",
+      "status": "PASSED"
+    },
+    {
+      "name": "concurrent transitions exactly one winner",
+      "status": "PASSED"
+    },
+    {
+      "name": "paused job does not write probes",
+      "status": "PASSED"
+    },
+    {
+      "name": "full-window history returns actual total",
+      "status": "PASSED"
+    },
+    {
+      "name": "resume works",
+      "status": "PASSED"
+    },
+    {
+      "name": "paused delete succeeds",
+      "status": "PASSED"
+    },
+    {
+      "name": "target and probes removed",
+      "status": "PASSED"
+    },
+    {
+      "name": "audit actor trace and resource persisted",
+      "status": "PASSED"
+    },
+    {
+      "name": "last owner removal rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "OWNER role disable rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "concurrent owner removals retain one active owner",
+      "status": "PASSED"
+    }
+  ]
+}

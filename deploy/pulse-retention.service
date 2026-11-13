@@ -1,0 +1,15 @@
+[Unit]
+Description=Pulse administrator retention maintenance (explicit opt-in)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/pulse/apps/api
+# Root-readable management environment; never inject into runtime services.
+EnvironmentFile=/etc/pulse/maintenance.env
+ExecStart=/usr/bin/node -r ts-node/register scripts/retention.ts
+User=pulse-maintenance
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/pulse/.runtime

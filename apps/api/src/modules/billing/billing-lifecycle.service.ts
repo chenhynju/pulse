@@ -62,6 +62,7 @@ export class BillingLifecycleService {
         const graceEnd = new Date(sub.currentPeriodEnd);
         graceEnd.setDate(graceEnd.getDate() + GRACE_DAYS);
 
+        if (sub.status === 'PAST_DUE' && !sub.cancelAtPeriodEnd && graceEnd > now) continue;
         if (sub.status === 'ACTIVE' && !sub.cancelAtPeriodEnd && graceEnd > now) {
           // 进入宽限：扣款失败 → PAST_DUE，权益暂时保留
           await tx.subscription.update({

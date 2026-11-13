@@ -1,8 +1,6 @@
 name: CD — Build & Deploy to ECS
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -11,9 +9,11 @@ concurrency:
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
-  ECR_API_REPO: Pulse-api
-  ECR_WEB_REPO: Pulse-web
-  ECS_CLUSTER: Pulse
+  ECR_API_REPO: pulse-api
+  ECR_WEB_REPO: pulse-web
+  ECR_WORKER_REPO: pulse-worker
+  ECS_WORKER_SERVICE: Pulse-worker
+  ECS_CLUSTER: Pulse-production
   ECS_API_SERVICE: Pulse-api
   ECS_WEB_SERVICE: Pulse-web
 
@@ -58,6 +58,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Build & push Worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/worker/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.tags.outputs.registry }}/${{ env.ECR_WORKER_REPO }}:${{ steps.tags.outputs.sha }}
+            ${{ steps.tags.outputs.registry }}/${{ env.ECR_WORKER_REPO }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
       - name: Build & push Web image
         uses: docker/build-push-action@v6
         with:
@@ -87,6 +99,21 @@ jobs:
           container-name: api
           image: ${{ steps.tags.outputs.registry }}/${{ env.ECR_API_REPO }}:${{ steps.tags.outputs.sha }}
 
+      - name: Prepare current management task image
+        run: |
+          aws ecs describe-task-definition --task-definition Pulse-migrate --query taskDefinition > /tmp/migrate-old.json
+          jq --arg image "${{ steps.tags.outputs.registry }}/${{ env.ECR_API_REPO }}:${{ steps.tags.outputs.sha }}" '.containerDefinitions[0].image=$image | del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)' /tmp/migrate-old.json > /tmp/migrate-new.json
+          aws ecs register-task-definition --cli-input-json file:///tmp/migrate-new.json
+
+      - name: Run isolated database migrations before runtime rollout
+        run: |
+          NETWORK=$(aws ecs describe-services --cluster "${{ env.ECS_CLUSTER }}" --services "${{ env.ECS_API_SERVICE }}" --query 'services[0].networkConfiguration' --output json)
+          TASK=$(aws ecs run-task --cluster "${{ env.ECS_CLUSTER }}" --task-definition Pulse-migrate --launch-type FARGATE --network-configuration "$NETWORK" --query 'tasks[0].taskArn' --output text)
+          test "$TASK" != None
+          aws ecs wait tasks-stopped --cluster "${{ env.ECS_CLUSTER }}" --tasks "$TASK"
+          CODE=$(aws ecs describe-tasks --cluster "${{ env.ECS_CLUSTER }}" --tasks "$TASK" --query 'tasks[0].containers[0].exitCode' --output text)
+          test "$CODE" = 0
+
       - name: Deploy API to ECS
         uses: aws-actions/amazon-ecs-deploy-task-definition@v2
         with:
@@ -114,5 +141,27 @@ jobs:
         with:
           task-definition: ${{ steps.web-taskdef.outputs.task-definition }}
           service: ${{ env.ECS_WEB_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+
+      - name: Download Worker task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ env.ECS_WORKER_SERVICE }} \
+            --query taskDefinition > /tmp/worker-taskdef.json
+
+      - name: Render Worker task definition with new image
+        id: worker-taskdef
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: /tmp/worker-taskdef.json
+          container-name: worker
+          image: ${{ steps.tags.outputs.registry }}/${{ env.ECR_WORKER_REPO }}:${{ steps.tags.outputs.sha }}
+
+      - name: Deploy Worker to ECS
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.worker-taskdef.outputs.task-definition }}
+          service: ${{ env.ECS_WORKER_SERVICE }}
           cluster: ${{ env.ECS_CLUSTER }}
           wait-for-service-stability: true

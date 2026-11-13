@@ -12,12 +12,6 @@ export default function BillingPage() {
   const [events, setEvents] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  // webhook 模拟器
-  const [eventId, setEventId] = useState('evt-demo-001');
-  const [amount, setAmount] = useState(50000);
-  const [simLog, setSimLog] = useState<string[]>([]);
-  const [simBusy, setSimBusy] = useState(false);
-
   const refresh = useCallback(async () => {
     const [o, p] = await Promise.all([
       api.get('/billing/overview'),
@@ -45,42 +39,9 @@ export default function BillingPage() {
     }
   };
 
-  /** AT05：同一事件发送两次，第二次应判重且权益不重复增加 */
-  const simulateDuplicate = async () => {
-    setSimBusy(true);
-    setSimLog([]);
-    const orgId = overview.organization.id;
-    const before = overview.entitlement.aiCreditsTotal;
-    const body = {
-      provider: 'stripe-sandbox',
-      eventId,
-      type: 'entitlement.grant_ai_credits',
-      organizationId: orgId,
-      payload: { amount: Number(amount) },
-    };
-    try {
-      const r1 = await api.post('/billing/webhook', body);
-      const mid = (await api.get('/billing/overview')).data.entitlement.aiCreditsTotal;
-      const r2 = await api.post('/billing/webhook', body);
-      const after = (await api.get('/billing/overview')).data.entitlement.aiCreditsTotal;
 
-      setSimLog([
-        `发送前 AI 总额度：${before}`,
-        `第 1 次事件：${JSON.stringify(r1.data)} → 额度变为 ${mid}（+${amount}）`,
-        `第 2 次事件：${JSON.stringify(r2.data)} → 额度保持 ${after}`,
-        mid === after ? '✅ 重复事件被幂等拦截，权益未重复增加' : '❌ 幂等失败',
-      ]);
-      await refresh();
-    } catch (e: any) {
-      setSimLog([`模拟失败：${e.response?.data?.message ?? e.message}`]);
-    } finally {
-      setSimBusy(false);
-    }
-  };
-
-  const ent = overview?.entitlement;
-  const seatsUsed = overview?.activeSeats ?? 0;
-
+  const ent=overview?.entitlement;
+  const seatsUsed=overview?.activeSeats ?? 0;
   return (
     <div className="p-6">
       <PageHeader
@@ -143,37 +104,7 @@ export default function BillingPage() {
         </div>
       ) : null}
 
-      {/* webhook 幂等模拟 */}
-      {hasPerm('billing:change') ? (
-        <Card className="p-5 mb-6">
-          <h2 className="text-sm font-semibold text-slate-700 mb-1">Webhook 幂等模拟器（AT05）</h2>
-          <p className="text-xs text-slate-400 mb-4">
-            同一 provider + eventId 的事件发送两次，验证重复事件不重复增加权益。
-          </p>
-          <div className="grid md:grid-cols-3 gap-4 mb-4">
-            <Field label="事件 ID（相同即重复）">
-              <Input value={eventId} onChange={(e) => setEventId(e.target.value)} />
-            </Field>
-            <Field label="授予 AI 额度（tokens）">
-              <Input
-                type="number"
-                value={amount}
-                onChange={(e) => setAmount(Number(e.target.value))}
-              />
-            </Field>
-            <div className="flex items-end">
-              <Button onClick={simulateDuplicate} disabled={simBusy} className="w-full">
-                {simBusy ? '模拟中…' : '发送同一事件两次'}
-              </Button>
-            </div>
-          </div>
-          {simLog.length > 0 ? (
-            <pre className="bg-slate-900 text-slate-100 text-xs rounded-lg p-4 whitespace-pre-wrap">
-              {simLog.join('\n')}
-            </pre>
-          ) : null}
-        </Card>
-      ) : null}
+      <p className="mb-6 text-xs text-slate-500">当前计费为沙盒演示。签名 Webhook 幂等验收由管理员在 CLI 执行，不在浏览器中生成或暴露签名密钥。</p>
 
       {/* 计费事件 */}
       {hasPerm('billing:manage') ? (

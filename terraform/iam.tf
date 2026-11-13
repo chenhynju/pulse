@@ -41,6 +41,7 @@ resource "aws_iam_role_policy" "ecs_task_execution_extra" {
         Resource = [
           aws_cloudwatch_log_group.api.arn,
           aws_cloudwatch_log_group.web.arn,
+          aws_cloudwatch_log_group.worker.arn,
         ]
       }
     ]
@@ -66,4 +67,9 @@ resource "aws_iam_role_policy" "ecs_task_base" {
       }
     ]
   })
+}
+
+resource "aws_iam_role_policy" "runtime_secret_injection" {
+  role   = aws_iam_role.ecs_task_execution.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue", "ssm:GetParameters"], Resource = distinct(concat(values(var.api_secret_arns), values(var.worker_secret_arns), values(var.migration_secret_arns))) }] })
 }

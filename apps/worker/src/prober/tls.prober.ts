@@ -1,4 +1,5 @@
 import { connect as tlsConnect, type TLSSocket, type PeerCertificate } from 'node:tls';
+import { isIP } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import type { ProbeOutcome, ProbeTargetSpec } from './prober.types';
 import { blankOutcome, parseHostPort, classifyNetError } from './tcp.prober';
@@ -40,7 +41,7 @@ export async function probeTls(t: ProbeTargetSpec): Promise<ProbeOutcome> {
     socket = tlsConnect({
       host: addr.host,
       port: addr.port,
-      servername: addr.host, // SNI + 证书主机名校验
+      servername: isIP(addr.host) ? undefined : addr.host, // SNI + 证书主机名校验
       rejectUnauthorized: true,
     });
 

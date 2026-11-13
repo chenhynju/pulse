@@ -38,17 +38,17 @@ async function bootstrap() {
 
   app.useGlobalFilters(new HttpExceptionFilter());
 
+  app.setGlobalPrefix('api/v1');
+
   // Swagger
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Pulse API')
-    .setDescription('企业项目协作云 - 多租户 B2B SaaS')
+    .setDescription('Pulse 多租户可用性监控与告警')
     .setVersion('0.1.0')
     .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
-
-  app.setGlobalPrefix('api/v1');
 
   // WebSocket 走 Redis adapter，多节点部署时房间广播/presence 跨节点一致
   const redisAdapter = new RedisIoAdapter(app);

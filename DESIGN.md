@@ -10,11 +10,43 @@
 >   `apps/api/prisma/sql/probe_result_partitioning.sql`、`apps/worker/`、
 >   `apps/api/scripts/enable-rls.ts` 的 MONITOR/STATUS_PAGE 策略，以及 README。
 > - Pulse 版完整 DESIGN（监控领域 API 契约、规则引擎状态机、状态页公开链路、
->   worker 扩容语义）在下一轮按业务规划补齐。
+>   worker 扩容语义）以本轮“Pulse 当前设计与验收”章节为有效起点，未交付能力另行规划。
 
 本设计基于 [用户需求](README.md) 和 [反推基础需求](REQUIREMENTS.md)。接口、字段和目标均是建议规格；实施时锁定版本并随真实约束修订。更新：2026-10-07。
 
+## Pulse 当前设计与验收（2026-10-31）
+
+当前监控入口由薄 `MonitorsController`（DTO、权限、请求上下文）调用 `MonitorsService`（组织事务、状态规则、审计）；`target-policy` 独立验证地址和审计脱敏。前端 `lib/monitors.ts` 定义展示契约与表单转换，页面管理视图状态。
+
+| D / AT | 可执行行为与证据 |
+| --- | --- |
+| PULSE-D01 / AT01 | 目标 CRUD、非法类型修改/非法端点拒绝、显式 null 清空、ACTIVE 删除409、并发暂停一胜一冲突；API tests + acceptance-monitors |
+| PULSE-D02 / AT02 | HTTP真实本地套接字、TCP、DNS、TLS错误；BullMQ实际消费、UP→503→UP持久化；迟到结果丢弃；worker tests + acceptance-monitors |
+| PULSE-D03 / AT03 | 全窗口聚合统计，图表约600桶；结果明细单独限流；总览30秒刷新、选择切换丢弃旧请求、失败展示；表单回归+浏览器截图 |
+| PULSE-D04 / AT04 | 五类阈值、FIRING去重/冷却、仅实际恢复发通知；按组织+目标 advisory lock 串行事故转换；维护保留样本；worker tests + 集成验收 |
+| PULSE-D05 / AT05 | 非成员403、资源越权404、无上下文父表/分区不可读、OWNER停用409、并发移除保留owner、actor/trace审计；API集成验收 |
+
+监控目标状态 `ACTIVE → PAUSED → ACTIVE`；删除仅允许 PAUSED。worker 在网络 I/O 后先按 organizationId/ACTIVE 条件更新缓存，并同事务插入样本；条件不满足即放弃迟到结果。
+
+告警状态 `FIRING → RESOLVED → FIRING`，重燃受 cooldown 约束；恢复通知只随实际转换发生。通知写入同事务Outbox，租约30秒、指数退避最多5次；至少一次投递，payload.deliveryId供接收端去重。EMAIL标记UNSUPPORTED。
+
+分区权限属于迁移管理员。worker仅能调用无参数、固定schema的SECURITY DEFINER函数自动预建当前及未来两个月UTC分区；原时区分区保持原边界，空隙单独补分区。新分区同时ENABLE/FORCE RLS，不能用父表策略代替子表策略。保留期按真实上界计算，默认关闭、先dry-run，实际删除另行授权。
+
+新增追溯：D06/AT06见版本化迁移和verify-security（包含直接分区SELECT授权后的RLS负向断言）；D07/AT07验证Asia/Shanghai旧分区与UTC边界写入；D08/AT08验证平台隔离、自提权拒绝、密文存储与只读投影；D09/AT09验证Webhook503重试及事故恢复；D10/AT10验证1201条全窗口聚合、普通成员联系人、错误密码和沙盒签名。分别对应PULSE-BR06–10。
+
+验收命令、数量、边界见 `evidence/REVIEW-2026-10-31.md`。未配置的真实 OAuth/邮件/支付、公开状态页、分布式故障切换、真实公网目标安全边界均不能由本地验收替代。
+
 ## 架构与职责
+
+### 2026-11-02 有效补充
+
+- PULSE-D11/AT11：`MonitorSettingsController`以kind白名单连接四个模型，验证DTO、目标归属、规则阈值和时间顺序；按组织锁控制配置写入/配额，写审计。渠道AES-GCM加密、不回显；真实API测试CRUD及跨租户拒绝。
+- PULSE-D12/AT12：固定SQL SECURITY DEFINER函数只返回公开投影，不开放任意表/列参数。PublicStatusController匿名路由只按slug读取，停用404；时间列显式按UTC解释。测试匿名访问、敏感字段排除、停用、维护状态。
+- PULSE-D13/AT13：SQL lead构建观测持续区间，状态超过当前两个间隔变未知；multirange合并维护并扣减。返回elapsed、coverage及observed三种口径；纯函数和实际数据库分别验证。
+- PULSE-D14/AT14：每跳独立http/https连接，从socket lookup/connect/secureConnect和response采集阶段，验证证书并记录到期日。断言大小上限1MiB，跨源不转发秘密，HTTPS不降级。实际HTTP及受信测试CA的HTTPS验收。
+- PULSE-D15/AT15：Resend适配器显式开关，稳定deliveryId幂等；Outbox完成更新校验attempt栅栏，耗尽预算的过期租约标FAILED。平台守卫独立于租户角色，平台审计写独立RLS表。真实供应商不由替身测试代替。
+
+这些条目分别追溯PULSE-BR11–15。界面使用、运维、采样限制及尚未授权的真实验收见FEATURES.md。
 
 ```mermaid
 flowchart LR

@@ -1,3 +1,4 @@
+import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import {
   Controller,
   Get,
@@ -16,7 +17,7 @@ import { MonitorService } from './monitor.service';
  * 全部只读监控（在线强退、手动触发任务除外），不提供在线配置，降低误操作面。
  */
 @Controller('monitor')
-@UseGuards(OrgContextGuard, PermissionsGuard)
+@UseGuards(PlatformAdminGuard)
 export class MonitorController {
   constructor(private readonly monitor: MonitorService) {}
 

@@ -1,0 +1,18 @@
+{
+  "environment": "local self-signed HTTPS fixture trusted via NODE_EXTRA_CA_CERTS, no certificate validation disabled",
+  "status": "PASSED",
+  "result": {
+    "ok": true,
+    "status": "UP",
+    "httpStatus": 200,
+    "latencyMs": 151,
+    "dnsLookupMs": 19,
+    "tcpConnectMs": 13,
+    "tlsHandshakeMs": 28,
+    "ttfbMs": 145,
+    "errorCode": null,
+    "errorMessage": null,
+    "resolvedAddress": "127.0.0.1",
+    "certExpiresAt": "2026-11-03T21:41:59.000Z"
+  }
+}

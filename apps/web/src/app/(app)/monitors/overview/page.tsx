@@ -1,10 +1,11 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
 } from 'recharts';
 import PageHeader from '@/components/PageHeader';
-import { Card, Badge, Empty, Select } from '@/components/ui';
+import { Card, Badge, Empty, Select, Button, InlineError } from '@/components/ui';
+import { MonitorOverview, ProbeResult } from '@/lib/monitors';
 import { api } from '@/lib/api';
 
 const RANGES = [
@@ -14,50 +15,50 @@ const RANGES = [
 ];
 
 export default function MonitorsOverviewPage() {
-  const [data, setData] = useState<{ targets: any[]; firingAlerts: any[]; openIncidents: any[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState<MonitorOverview | null>(null);
   const [selectedId, setSelectedId] = useState<string>('');
   const [minutes, setMinutes] = useState(60);
-  const [results, setResults] = useState<any[]>([]);
+  const [summary,setSummary]=useState<{uptimePct:string;p95:number|null;probes:number}|null>(null);
+  const [results, setResults] = useState<ProbeResult[]>([]);
 
   useEffect(() => {
-    api.get('/monitors/overview').then((r) => {
-      setData(r.data);
-      // 支持从 targets 列表页 ?target=id 深链进入（client-only 读取，避免 Suspense 边界要求）
-      const fromUrl = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('target') : null;
-      setSelectedId(fromUrl ?? r.data.targets[0]?.id ?? '');
-    });
-  }, []);
-
-  const loadResults = useCallback(async (targetId: string, m: number) => {
-    if (!targetId) {
-      setResults([]);
-      return;
-    }
-    const { data: rows } = await api.get(`/monitors/targets/${targetId}/results?minutes=${m}`);
-    setResults(rows);
+    let active = true;
+    const refresh = async () => {
+      try {
+        const { data: next } = await api.get<MonitorOverview>('/monitors/overview');
+        if (!active) return;
+        setData(next);
+        setError(null);
+        setSelectedId((current) => {
+          const requested = current || new URLSearchParams(window.location.search).get('target');
+          return next.targets.some((t: { id: string }) => t.id === requested) ? requested ?? '' : next.targets[0]?.id ?? '';
+        });
+      } catch { if (active) setError('概览加载失败，30 秒后自动重试'); }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 30_000);
+    return () => { active = false; clearInterval(timer); };
   }, []);
 
   useEffect(() => {
-    loadResults(selectedId, minutes);
-    const timer = setInterval(() => loadResults(selectedId, minutes), 30_000);
-    return () => clearInterval(timer);
-  }, [selectedId, minutes, loadResults]);
+    let active = true;
+    setResults([]);setSummary(null);
+    if (!selectedId) return;
+    const refresh = async () => {
+      try {
+        const { data: rows } = await api.get<{points:ProbeResult[];summary:{uptimePct:string;p95:number|null;probes:number}}>(`/monitors/targets/${selectedId}/history?minutes=${minutes}`);
+        if (active) {setResults(rows.points);setSummary(rows.summary);}
+      } catch { if (active) setError('探测数据加载失败，30 秒后自动重试'); }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 30_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [selectedId, minutes]);
 
   const selected = data?.targets.find((t) => t.id === selectedId) ?? null;
   const upCount = data?.targets.filter((t) => t.status === 'ACTIVE' && t.lastStatus === 'UP').length ?? 0;
   const downCount = data?.targets.filter((t) => t.status === 'ACTIVE' && t.lastStatus === 'DOWN').length ?? 0;
-
-  const summary = useMemo(() => {
-    if (results.length === 0) return null;
-    const okCount = results.filter((r) => r.ok).length;
-    const latencies = results.map((r) => r.latencyMs).filter((v): v is number => v != null).sort((a, b) => a - b);
-    const p95 = latencies.length ? latencies[Math.max(0, Math.ceil(0.95 * latencies.length) - 1)] : null;
-    return {
-      uptimePct: ((okCount / results.length) * 100).toFixed(2),
-      p95,
-      probes: results.length,
-    };
-  }, [results]);
 
   const chartData = useMemo(
     () => results.map((r) => ({ time: new Date(r.time).getTime(), latency: r.latencyMs, ok: r.ok })),
@@ -68,6 +69,8 @@ export default function MonitorsOverviewPage() {
     <div className="p-6 space-y-4">
       <PageHeader title="可用性总览" description="全组织监控目标健康状态与响应时延" />
 
+      {error ? <div role="alert"><InlineError message={error} /><Button variant="ghost" onClick={() => window.location.reload()}>重新加载</Button></div> : null}
+      {!data && !error ? <Empty text="正在加载可用性数据…" /> : null}
       {/* 统计卡 */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <StatCard label="监控目标" value={data?.targets.length ?? '-'} />
@@ -87,8 +90,8 @@ export default function MonitorsOverviewPage() {
             {data.firingAlerts.map((a) => (
               <div key={a.id} className="px-4 py-2.5 flex items-center gap-3 text-sm">
                 <Badge tone="red">FIRING</Badge>
-                <span className="text-slate-700">{(a.payload as any)?.targetName ?? a.targetId}</span>
-                <Badge tone="slate">{(a.payload as any)?.ruleType ?? ''}</Badge>
+                <span className="text-slate-700">{a.payload?.targetName ?? a.targetId}</span>
+                <Badge tone="slate">{a.payload?.ruleType ?? ''}</Badge>
                 <span className="ml-auto text-xs text-slate-400">{new Date(a.firedAt).toLocaleString()}</span>
               </div>
             ))}
@@ -96,6 +99,7 @@ export default function MonitorsOverviewPage() {
         </Card>
       ) : null}
 
+      <p className="text-xs text-slate-500">每 30 秒刷新。统计覆盖所选窗口全部探测样本，图表按时间桶聚合；可用率仍为样本口径，不是时间加权 SLA。</p>
       {/* 目标详情图表 */}
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3 mb-4">
@@ -112,7 +116,7 @@ export default function MonitorsOverviewPage() {
           {selected ? <Badge tone="violet">{selected.type}</Badge> : null}
           {summary ? (
             <div className="ml-auto flex gap-4 text-sm text-slate-600">
-              <span>可用率 <b className={Number(summary.uptimePct) >= 99 ? 'text-emerald-600' : 'text-red-600'}>{summary.uptimePct}%</b></span>
+              <span>样本可用率 <b className={Number(summary.uptimePct) >= 99 ? 'text-emerald-600' : 'text-red-600'}>{summary.uptimePct}%</b></span>
               <span>p95 <b className="text-slate-800">{summary.p95 ?? '-'} ms</b></span>
               <span className="text-xs text-slate-400 self-center">{summary.probes} 个探测点</span>
             </div>

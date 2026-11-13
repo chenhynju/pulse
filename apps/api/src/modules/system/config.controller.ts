@@ -1,3 +1,4 @@
+import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import {
   Controller,
   Get,
@@ -61,7 +62,7 @@ class ConfigDto {
  * configType=Y 为系统内置（仍可修改值，删除需谨慎——这里允许删除，由权限把关）。
  */
 @Controller('configs')
-@UseGuards(OrgContextGuard, PermissionsGuard)
+@UseGuards(PlatformAdminGuard)
 export class ConfigController {
   constructor(
     private readonly prisma: PrismaService,
@@ -151,8 +152,8 @@ export class ConfigController {
         action: 'config:edit',
         resourceType: 'Config',
         resourceId: id,
-        before: { value: existing.value },
-        after: { value: config.value },
+        before: { key: existing.key, value: existing.value },
+        after: { key: config.key, value: config.value },
         traceId: req.traceId,
         ip: req.ip,
         requestMethod: 'PATCH',

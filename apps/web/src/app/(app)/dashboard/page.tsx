@@ -21,19 +21,22 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function DashboardPage() {
+  const currentOrgId=useAuthStore(s=>s.currentOrgId);
+  const [error,setError]=useState<string|null>(null);
   const user = useAuthStore((s) => s.user);
   const [org, setOrg] = useState<any>(null);
   const [projects, setProjects] = useState<any[]>([]);
 
   useEffect(() => {
+    if(!currentOrgId) return;
     Promise.all([
       api.get('/organizations/current'),
       api.get('/projects').catch(() => ({ data: [] })),
     ]).then(([o, p]) => {
       setOrg(o.data);
       setProjects(p.data);
-    });
-  }, []);
+    }).catch(()=>setError('当前组织加载失败，请重试或切换组织'));
+  }, [currentOrgId]);
 
   const aiTotal = org?.entitlement?.aiCreditsTotal ?? 0;
   const aiUsed = org?.entitlement?.aiCreditsUsed ?? 0;
@@ -46,8 +49,10 @@ export default function DashboardPage() {
     { label: '已交付项目', value: projects.filter((p) => p.status === 'DELIVERED').length },
   ];
 
+  if(!currentOrgId) return <div role="status" className="p-6">暂无有效组织，请联系组织管理员重新邀请。</div>;
   return (
     <div className="p-6">
+      {error ? <p role="alert">{error}</p> : null}
       <PageHeader
         title={`你好，${user?.name ?? ''}`}
         description={`${org?.name ?? ''} · 当前套餐 ${org?.plan?.name ?? '-'}`}

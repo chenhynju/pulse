@@ -1,0 +1,121 @@
+{
+  "environment": "isolated synthetic API + PostgreSQL",
+  "checks": [
+    {
+      "name": "ordinary member can select active tenant chat contacts",
+      "status": "PASSED"
+    },
+    {
+      "name": "bad password returns a normal 401",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant OWNER denied platform /monitor/online",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant ADMIN denied platform /monitor/online",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant OWNER denied platform /monitor/database",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant ADMIN denied platform /monitor/database",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant OWNER denied platform /monitor/jobs",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant ADMIN denied platform /monitor/jobs",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant OWNER denied platform /configs",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant ADMIN denied platform /configs",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant OWNER denied platform /menus",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant ADMIN denied platform /menus",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant OWNER denied platform /dict-types",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant ADMIN denied platform /dict-types",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant OWNER denied platform /login-logs",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant ADMIN denied platform /login-logs",
+      "status": "PASSED"
+    },
+    {
+      "name": "platform administrator retains platform access",
+      "status": "PASSED"
+    },
+    {
+      "name": "ordinary member cannot rename organization",
+      "status": "PASSED"
+    },
+    {
+      "name": "ADMIN self-assignment to OWNER denied",
+      "status": "PASSED"
+    },
+    {
+      "name": "ADMIN cannot replace role grants",
+      "status": "PASSED"
+    },
+    {
+      "name": "disabled notice hidden from members",
+      "status": "PASSED"
+    },
+    {
+      "name": "disabled notice detail is hidden",
+      "status": "PASSED"
+    },
+    {
+      "name": "owner edit detail decrypts credentials",
+      "status": "PASSED"
+    },
+    {
+      "name": "read-only target detail omits credentials",
+      "status": "PASSED"
+    },
+    {
+      "name": "read-only overview omits credentials",
+      "status": "PASSED"
+    },
+    {
+      "name": "read-only target mutation denied",
+      "status": "PASSED"
+    },
+    {
+      "name": "seven-day aggregate includes more than 1000 samples",
+      "status": "PASSED"
+    },
+    {
+      "name": "Swagger paths include API prefix",
+      "status": "PASSED"
+    },
+    {
+      "name": "readiness has worker heartbeat",
+      "status": "PASSED"
+    }
+  ]
+}

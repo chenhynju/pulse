@@ -24,13 +24,23 @@ interface NavGroup {
 
 const GROUPS: NavGroup[] = [
   {
+    label: '可用性监控',
+    items: [
+      { href: '/monitors/overview', label: '可用性总览', icon: Activity, perm: 'monitor:target:list' },
+      { href: '/monitors/targets', label: '监控目标', icon: HeartPulse, perm: 'monitor:target:list' },
+      { href: '/monitors/settings', label: '监控配置', icon: SlidersHorizontal, perm: 'monitor:target:list' },
+      { href: '/monitors/reports', label: 'SLA与诊断', icon: Activity, perm: 'monitor:target:list' },
+    ],
+  },
+
+  {
     label: '',
     items: [
       { href: '/dashboard', label: '概览', icon: LayoutDashboard, perm: 'dashboard:view' },
     ],
   },
   {
-    label: '项目协同',
+    label: '历史协作模块',
     items: [
       { href: '/workspaces', label: '工作区', icon: FolderKanban, perm: 'workspace:list' },
       { href: '/projects', label: '项目', icon: FileText, perm: 'project:list' },
@@ -59,13 +69,6 @@ const GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: '可用性监控',
-    items: [
-      { href: '/monitors/overview', label: '可用性总览', icon: Activity, perm: 'monitor:target:list' },
-      { href: '/monitors/targets', label: '监控目标', icon: HeartPulse, perm: 'monitor:target:list' },
-    ],
-  },
-  {
     label: '系统监控',
     items: [
       { href: '/monitor/online', label: '在线用户', icon: Wifi, perm: 'monitor:online:list' },
@@ -73,6 +76,7 @@ const GROUPS: NavGroup[] = [
       { href: '/monitor/cache', label: '缓存监控', icon: Database, perm: 'monitor:cache:view' },
       { href: '/monitor/jobs', label: '定时任务', icon: Clock, perm: 'monitor:job:list' },
       { href: '/monitor/database', label: '数据库会话', icon: HardDrive, perm: 'monitor:db:view' },
+      { href: '/platform/audit', label: '平台操作审计', icon: ScrollText, perm: 'platform:audit' },
     ],
   },
   {
@@ -94,22 +98,22 @@ export default function Sidebar() {
   const hasPerm = useAuthStore((s) => s.hasPerm);
 
   const switchOrg = async (id: string) => {
-    await setCurrentOrg(id);
-    router.refresh();
+    try { await setCurrentOrg(id); router.refresh(); } catch(e) { alert(e instanceof Error?e.message:'组织切换失败'); }
   };
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-100 min-h-screen flex flex-col shrink-0">
-      <div className="p-4 border-b border-slate-800">
+    <aside className="w-16 sm:w-64 bg-slate-900 text-slate-100 h-screen sticky top-0 flex flex-col shrink-0">
+      <div className="p-3 sm:p-4 border-b border-slate-800">
         <div className="flex items-center gap-2">
           <Building2 className="w-6 h-6 text-blue-400" />
-          <span className="font-bold text-lg">Pulse</span>
+          <span className="hidden sm:inline font-bold text-lg">Pulse</span>
         </div>
       </div>
 
       {/* 组织切换 */}
       <div className="p-3 border-b border-slate-800">
         <select
+          aria-label="当前组织"
           value={currentOrgId || ''}
           onChange={(e) => switchOrg(e.target.value)}
           className="w-full bg-slate-800 text-white text-sm rounded px-2 py-1.5 border border-slate-700"
@@ -122,12 +126,13 @@ export default function Sidebar() {
 
       <nav className="flex-1 px-2 py-3 space-y-4 overflow-y-auto">
         {GROUPS.map((group, gi) => {
-          const items = group.items.filter((item) => hasPerm(item.perm));
+
+          const items = group.items.filter((item) => (item.href.startsWith('/system/') || item.href.startsWith('/monitor/') || item.href.startsWith('/platform/')) ? !!user?.isPlatformAdmin : hasPerm(item.perm));
           if (!items.length) return null;
           return (
             <div key={gi} className="space-y-0.5">
               {group.label && (
-                <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <p className="hidden sm:block px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   {group.label}
                 </p>
               )}
@@ -137,6 +142,8 @@ export default function Sidebar() {
                 return (
                   <Link
                     key={item.href}
+                    title={item.label}
+                    aria-label={item.label}
                     href={item.href}
                     className={`flex items-center gap-3 px-3 py-1.5 rounded-lg text-sm transition-colors ${
                       active
@@ -145,7 +152,7 @@ export default function Sidebar() {
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
-                    {item.label}
+                    <span className="hidden sm:inline">{item.label}</span>
                   </Link>
                 );
               })}
@@ -155,16 +162,18 @@ export default function Sidebar() {
       </nav>
 
       <div className="p-3 border-t border-slate-800">
-        <div className="text-sm text-slate-200 mb-1 truncate">{user?.name}</div>
-        <div className="text-xs text-slate-500 mb-2 truncate">{user?.email}</div>
+        <div className="hidden sm:block text-sm text-slate-200 mb-1 truncate">{user?.name}</div>
+        <div className="hidden sm:block text-xs text-slate-500 mb-2 truncate">{user?.email}</div>
         <button
+          aria-label="退出登录"
+          title="退出登录"
           onClick={() => {
             logout();
             router.push('/login');
           }}
           className="flex items-center gap-2 text-sm text-slate-400 hover:text-white"
         >
-          <LogOut className="w-4 h-4" /> 退出登录
+          <LogOut className="w-4 h-4" /><span className="hidden sm:inline">退出登录</span>
         </button>
       </div>
     </aside>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/PageHeader';
 import { Card, Button, Badge, Modal, Input, Textarea, Field, Select, Empty, InlineError } from '@/components/ui';
+import { MonitorTarget, targetPayload, errorMessage } from '@/lib/monitors';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 
@@ -27,16 +28,23 @@ const EMPTY_FORM = {
 
 export default function MonitorsTargetsPage() {
   const hasPerm = useAuthStore((s) => s.hasPerm);
-  const [list, setList] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [list, setList] = useState<MonitorTarget[]>([]);
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
+  const [editing, setEditing] = useState<MonitorTarget | null>(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const { data } = await api.get('/monitors/targets');
-    setList(data);
+    setLoadError(null);
+    try {
+      const { data } = await api.get<MonitorTarget[]>('/monitors/targets');
+      setList(data);
+    } catch { setLoadError('监控目标加载失败，请重试'); }
+    finally { setLoading(false); }
   }, []);
 
   useEffect(() => {
@@ -50,7 +58,9 @@ export default function MonitorsTargetsPage() {
     setOpen(true);
   };
 
-  const openEdit = (t: any) => {
+  const openEdit = async (row: MonitorTarget) => {
+    let t:MonitorTarget;
+    try { t=(await api.get<MonitorTarget>(`/monitors/targets/${row.id}`)).data; } catch(e) {setLoadError(errorMessage(e,'配置加载失败'));return;}
     setEditing(t);
     setForm({
       name: t.name,
@@ -71,25 +81,7 @@ export default function MonitorsTargetsPage() {
     setBusy(true);
     setError(null);
     try {
-      let headers: Record<string, string> | undefined;
-      if (form.headers.trim()) {
-        try {
-          headers = JSON.parse(form.headers);
-        } catch {
-          throw new Error('Headers 必须是合法 JSON');
-        }
-      }
-      const payload: any = {
-        name: form.name,
-        type: form.type,
-        endpoint: form.endpoint,
-        intervalSec: Number(form.intervalSec),
-        timeoutMs: Number(form.timeoutMs),
-        ...(headers ? { headers } : {}),
-        ...(form.expectedText ? { expectedText: form.expectedText } : {}),
-        ...(form.type === 'HTTP' ? { method: form.method } : {}),
-        ...(form.body ? { body: form.body } : {}),
-      };
+      const payload = targetPayload(form, !!editing);
       if (editing) {
         await api.patch(`/monitors/targets/${editing.id}`, payload);
       } else {
@@ -97,29 +89,29 @@ export default function MonitorsTargetsPage() {
       }
       setOpen(false);
       await refresh();
-    } catch (e: any) {
-      setError(e.response?.data?.message ?? e.message ?? '保存失败');
+    } catch (e: unknown) {
+      setError(errorMessage(e, '保存失败'));
     } finally {
       setBusy(false);
     }
   };
 
-  const togglePause = async (t: any) => {
+  const togglePause = async (t: MonitorTarget) => {
     try {
       await api.post(`/monitors/targets/${t.id}/${t.status === 'ACTIVE' ? 'pause' : 'resume'}`);
       await refresh();
-    } catch (e: any) {
-      alert(e.response?.data?.message ?? '操作失败');
+    } catch (e: unknown) {
+      alert(errorMessage(e, '操作失败'));
     }
   };
 
-  const remove = async (t: any) => {
+  const remove = async (t: MonitorTarget) => {
     if (!confirm(`确认删除监控目标「${t.name}」？其时序数据与告警规则将一并删除。`)) return;
     try {
       await api.delete(`/monitors/targets/${t.id}`);
       await refresh();
-    } catch (e: any) {
-      alert(e.response?.data?.message ?? '删除失败');
+    } catch (e: unknown) {
+      alert(errorMessage(e, '删除失败'));
     }
   };
 
@@ -129,10 +121,12 @@ export default function MonitorsTargetsPage() {
         {hasPerm('monitor:target:add') ? <Button onClick={openCreate}>新建目标</Button> : null}
       </PageHeader>
 
-      {list.length === 0 ? (
+      <div className="mb-4 flex items-center gap-3"><Input aria-label="搜索监控目标" placeholder="搜索名称或地址" value={search} onChange={(e) => setSearch(e.target.value)} /><Button variant="secondary" onClick={refresh}>刷新</Button></div>
+      {loadError ? <div role="alert"><InlineError message={loadError} /></div> : null}
+      {loading ? <Empty text="正在加载监控目标…" /> : list.length === 0 ? (
         <Empty text="还没有监控目标，点击右上角新建" />
       ) : (
-        <Card>
+        <Card className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500 border-b border-slate-100">
@@ -147,7 +141,7 @@ export default function MonitorsTargetsPage() {
               </tr>
             </thead>
             <tbody>
-              {list.map((t) => (
+              {list.filter((t) => `${t.name} ${t.endpoint}`.toLowerCase().includes(search.toLowerCase())).map((t) => (
                 <tr key={t.id} className="border-b border-slate-50 hover:bg-slate-50/60">
                   <td className="px-4 py-3">
                     <Link href={`/monitors/overview?target=${t.id}`} className="font-medium text-blue-600 hover:underline">
@@ -247,7 +241,7 @@ export default function MonitorsTargetsPage() {
   );
 }
 
-function StatusBadge({ status, targetStatus, lastError }: { status?: string; targetStatus: string; lastError?: string }) {
+function StatusBadge({ status, targetStatus, lastError }: { status?: string | null; targetStatus: string; lastError?: string | null }) {
   if (targetStatus === 'PAUSED') return <Badge tone="amber">已暂停</Badge>;
   if (status === 'UP') return <Badge tone="green">UP</Badge>;
   if (status === 'DOWN') return <Badge tone="red">{lastError ?? 'DOWN'}</Badge>;

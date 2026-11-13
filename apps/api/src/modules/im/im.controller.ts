@@ -43,6 +43,20 @@ export class ImController {
 
   /* ==================== 会话 ==================== */
 
+  @Get('contacts')
+  @UseGuards(OrgContextGuard, PermissionsGuard)
+  @RequirePermissions('im:view')
+  async contacts(@CurrentOrg() org: OrgContext, @CurrentUser() me: { id: string }) {
+    return this.prisma.withOrgUser(org.organizationId, me.id, async (tx) => {
+      const members = await tx.membership.findMany({
+        where: { organizationId: org.organizationId, status: 'ACTIVE', userId: { not: me.id } },
+        select: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
+        orderBy: { joinedAt: 'asc' },
+      });
+      return members.map((member) => member.user);
+    });
+  }
+
   /** 我所在的会话列表（含未读数与最后一条消息） */
   @Get()
   @UseGuards(OrgContextGuard, PermissionsGuard)

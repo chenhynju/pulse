@@ -1,7 +1,8 @@
+const {reveal}=require('../../../../packages/target-secrets');
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { Worker, Job } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
-import { PROBE_CONCURRENCY, PROBE_QUEUE, redisConnection } from '../queue/queue.constants';
+import { probeConcurrency, PROBE_QUEUE, redisConnection } from '../queue/queue.constants';
 import { probeHttp } from './http.prober';
 import { probeTcp } from './tcp.prober';
 import { probeDns } from './dns.prober';
@@ -34,12 +35,13 @@ export class ProbeProcessor implements OnApplicationBootstrap, OnApplicationShut
     this.worker = new Worker<ProbeJobData>(
       PROBE_QUEUE,
       (job) => this.handle(job),
-      { connection: redisConnection(), concurrency: PROBE_CONCURRENCY },
+      { connection: redisConnection(), concurrency: probeConcurrency() },
     );
+    this.worker.on('error', err=>this.logger.error(`WORKER_ERROR: ${err.message}`));
     this.worker.on('failed', (job, err) => {
       this.logger.error(`probe job failed target=${job?.data?.targetId}: ${err.message}`);
     });
-    this.logger.log(`ProbeProcessor started (concurrency=${PROBE_CONCURRENCY})`);
+    this.logger.log(`ProbeProcessor started (concurrency=${probeConcurrency()})`);
   }
 
   async onApplicationShutdown() {
@@ -55,16 +57,18 @@ export class ProbeProcessor implements OnApplicationBootstrap, OnApplicationShut
       this.logger.warn(`target ${targetId} vanished, skipping`);
       return;
     }
-    if (ctx.spec.status !== 'ACTIVE' || ctx.inMaintenance) {
+    if (ctx.spec.status !== 'ACTIVE') {
       return;
     }
 
     // 2) 事务外执行探测——网络长尾延迟绝不能占用数据库连接
+    const sampledAt=new Date();
     const prober = PROBERS[ctx.spec.type];
     const outcome = await prober(ctx.spec as ProbeTargetSpec);
 
     // 3) 短事务写入时序结果 + 刷新 target 最近状态缓存
-    await this.persist(ctx.spec.organizationId, targetId, outcome);
+    const persisted = await this.persist(ctx.spec.organizationId, targetId, outcome, sampledAt, ctx.inMaintenance);
+    if (!persisted || ctx.inMaintenance) return;
 
     // 4) 规则评估（内部自带异常兜底，失败不影响探测主链路）
     await this.alerts.evaluateOutcome(targetId, ctx.spec.organizationId, outcome);
@@ -93,16 +97,22 @@ export class ProbeProcessor implements OnApplicationBootstrap, OnApplicationShut
         select: { id: true },
       });
 
-      return { spec, inMaintenance: window !== null };
+      return { spec:reveal(spec), inMaintenance: window !== null };
     });
   }
 
-  private async persist(organizationId: string, targetId: string, o: ProbeOutcome): Promise<void> {
-    const at = new Date();
-    await this.prisma.withProbeMaintenance(async (tx) => {
+  private async persist(organizationId: string, targetId: string, o: ProbeOutcome, at = new Date(), maintenance = false): Promise<boolean> {
+    return this.prisma.withProbeMaintenance(async (tx) => {
+      // Recheck after network I/O: a paused/deleted target must not be resurrected.
+      const changed = await tx.monitorTarget.updateMany({
+        where: { id: targetId, organizationId, status: 'ACTIVE', OR:[{lastCheckedAt:null},{lastCheckedAt:{lt:at}}] },
+        data: { lastCheckedAt: at, lastStatus: o.status, lastLatencyMs: o.latencyMs, lastError: o.errorCode },
+      });
+      if (changed.count !== 1) return false;
       await tx.probeResult.create({
         data: {
           time: at,
+          maintenance,
           organizationId,
           targetId,
           ok: o.ok,
@@ -120,15 +130,7 @@ export class ProbeProcessor implements OnApplicationBootstrap, OnApplicationShut
           region: process.env.PROBE_REGION ?? 'local',
         },
       });
-      await tx.monitorTarget.update({
-        where: { id: targetId },
-        data: {
-          lastCheckedAt: at,
-          lastStatus: o.status,
-          lastLatencyMs: o.latencyMs,
-          lastError: o.errorCode,
-        },
-      });
+      return true;
     });
   }
 }

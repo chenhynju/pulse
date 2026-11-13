@@ -12,6 +12,7 @@ export function maskSensitive<T>(value: T): T {
     return value.map((v) => maskSensitive(v)) as unknown as T;
   }
   if (value !== null && typeof value === 'object' && !(value instanceof Date) && !(value instanceof BigInt)) {
+    if ('key' in value && typeof (value as any).key === 'string' && SENSITIVE_PATTERN.test((value as any).key)) return { ...value, value: MASKED } as T;
     const out: Record<string, any> = {};
     for (const [k, v] of Object.entries(value as Record<string, any>)) {
       if (SENSITIVE_PATTERN.test(k)) {

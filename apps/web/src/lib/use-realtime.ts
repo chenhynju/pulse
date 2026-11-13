@@ -10,7 +10,7 @@ export interface PresenceUserInfo {
 
 /** Socket 服务地址：取 API origin（去掉 /api/v1 前缀） */
 function socketOrigin(): string {
-  const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+  const base = process.env.NEXT_PUBLIC_WS_URL || process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV==='production'?'': 'http://localhost:3001/api/v1');
   return base.replace(/\/api\/v1\/?$/, '');
 }
 

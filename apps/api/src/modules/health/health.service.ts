@@ -7,6 +7,7 @@ export interface HealthStatus {
   status: 'ok' | 'degraded';
   uptimeSeconds: number;
   checks: {
+    worker: 'up' | 'down';
     database: 'up' | 'down';
     redis: 'up' | 'down' | 'skipped';
   };
@@ -31,20 +32,22 @@ export class HealthService {
   async check(): Promise<HealthStatus> {
     const db = await this.checkDatabase();
     const redis = await this.checkRedis();
+    let worker: 'up' | 'down'='down';
+    try { if(this.redisClient?.isReady && await this.redisClient.get('pulse:worker:heartbeat')) worker='up'; } catch {}
 
     const status: HealthStatus['status'] =
-      db === 'up' && (redis === 'up' || redis === 'skipped') ? 'ok' : 'degraded';
+      db === 'up' && redis === 'up' && worker === 'up' ? 'ok' : 'degraded';
 
     return {
       status,
       uptimeSeconds: Math.floor((Date.now() - this.startedAt) / 1000),
-      checks: { database: db, redis },
+      checks: { database: db, redis, worker },
     };
   }
 
   private async checkDatabase(): Promise<'up' | 'down'> {
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      await this.prisma.$queryRaw`SELECT pulse_assert_runtime_security()::text`;
       return 'up';
     } catch (e) {
       this.logger.warn(`DB health check failed: ${(e as Error).message}`);

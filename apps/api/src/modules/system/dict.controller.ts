@@ -1,3 +1,4 @@
+import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import {
   Controller,
   Get,
@@ -99,7 +100,7 @@ class DictDataDto {
  * 字典=固定枚举数据的运营化维护（如状态、类型、等级），业务页面按 type 拉选项。
  */
 @Controller()
-@UseGuards(OrgContextGuard, PermissionsGuard)
+@UseGuards(PlatformAdminGuard)
 export class DictController {
   constructor(
     private readonly prisma: PrismaService,

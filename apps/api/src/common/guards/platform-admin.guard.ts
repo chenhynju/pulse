@@ -26,6 +26,8 @@ export class PlatformAdminGuard implements CanActivate {
       }),
     );
     if (!user) throw new ForbiddenException('仅平台超级管理员可执行此操作');
+    // Global authority never comes from a tenant role or request organization header.
+    req.orgContext={organizationId:'__platform__',membershipId:'',deptId:null,roleIds:[],roleKeys:[],perms:[],dataScopes:[]};
     return true;
   }
 }

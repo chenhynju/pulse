@@ -1,0 +1,201 @@
+{
+  "environment": "isolated synthetic PostgreSQL, real local API, no external delivery",
+  "checks": [
+    {
+      "name": "platform reads global config without tenant header",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant owner cannot read platform audit",
+      "status": "PASSED"
+    },
+    {
+      "name": "platform identity alone does not grant tenant membership",
+      "status": "PASSED"
+    },
+    {
+      "name": "platform writes without tenant membership authority",
+      "status": "PASSED"
+    },
+    {
+      "name": "global action persists in separate platform audit",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant owner cannot grant platform permission to tenant role",
+      "status": "PASSED"
+    },
+    {
+      "name": "tenant role options omit platform permission keys",
+      "status": "PASSED"
+    },
+    {
+      "name": "member denied rules write",
+      "status": "PASSED"
+    },
+    {
+      "name": "rules create persists",
+      "status": "PASSED"
+    },
+    {
+      "name": "rules list contains created row",
+      "status": "PASSED"
+    },
+    {
+      "name": "rules cross-tenant update denied",
+      "status": "PASSED"
+    },
+    {
+      "name": "rules update persists",
+      "status": "PASSED"
+    },
+    {
+      "name": "member denied channels write",
+      "status": "PASSED"
+    },
+    {
+      "name": "channels create persists",
+      "status": "PASSED"
+    },
+    {
+      "name": "channels list contains created row",
+      "status": "PASSED"
+    },
+    {
+      "name": "channels cross-tenant update denied",
+      "status": "PASSED"
+    },
+    {
+      "name": "channels update persists",
+      "status": "PASSED"
+    },
+    {
+      "name": "member denied maintenance write",
+      "status": "PASSED"
+    },
+    {
+      "name": "maintenance create persists",
+      "status": "PASSED"
+    },
+    {
+      "name": "maintenance list contains created row",
+      "status": "PASSED"
+    },
+    {
+      "name": "maintenance cross-tenant update denied",
+      "status": "PASSED"
+    },
+    {
+      "name": "maintenance update persists",
+      "status": "PASSED"
+    },
+    {
+      "name": "member denied pages write",
+      "status": "PASSED"
+    },
+    {
+      "name": "pages create persists",
+      "status": "PASSED"
+    },
+    {
+      "name": "pages list contains created row",
+      "status": "PASSED"
+    },
+    {
+      "name": "pages cross-tenant update denied",
+      "status": "PASSED"
+    },
+    {
+      "name": "pages update persists",
+      "status": "PASSED"
+    },
+    {
+      "name": "channel secrets encrypted at rest",
+      "status": "PASSED"
+    },
+    {
+      "name": "channel list never returns secret configuration",
+      "status": "PASSED"
+    },
+    {
+      "name": "foreign target cannot be used in a rule",
+      "status": "PASSED"
+    },
+    {
+      "name": "maintenance reversed range rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "page cannot publish foreign targets",
+      "status": "PASSED"
+    },
+    {
+      "name": "published status page accessible without login",
+      "status": "PASSED"
+    },
+    {
+      "name": "public projection omits endpoints, credentials and org IDs",
+      "status": "PASSED"
+    },
+    {
+      "name": "public helper scope cannot leak into subsequent tenant reads",
+      "status": "PASSED"
+    },
+    {
+      "name": "duplicate public slug returns conflict",
+      "status": "PASSED"
+    },
+    {
+      "name": "disabled page immediately becomes 404",
+      "status": "PASSED"
+    },
+    {
+      "name": "time-weighted SLA counts elapsed time and unknown",
+      "status": "PASSED"
+    },
+    {
+      "name": "UTC maintenance exclusion is correct on Asia/Shanghai database",
+      "status": "PASSED"
+    },
+    {
+      "name": "overlapping maintenance is excluded only once",
+      "status": "PASSED"
+    },
+    {
+      "name": "public page marks actual UTC maintenance",
+      "status": "PASSED"
+    },
+    {
+      "name": "SLA cross-tenant target denied",
+      "status": "PASSED"
+    },
+    {
+      "name": "invalid report range rejected",
+      "status": "PASSED"
+    },
+    {
+      "name": "settings changes produce actor and trace audit",
+      "status": "PASSED"
+    },
+    {
+      "name": "maintenance delete succeeds",
+      "status": "PASSED"
+    },
+    {
+      "name": "pages delete succeeds",
+      "status": "PASSED"
+    },
+    {
+      "name": "maintenance delete succeeds",
+      "status": "PASSED"
+    },
+    {
+      "name": "channels delete succeeds",
+      "status": "PASSED"
+    },
+    {
+      "name": "rules delete succeeds",
+      "status": "PASSED"
+    }
+  ]
+}

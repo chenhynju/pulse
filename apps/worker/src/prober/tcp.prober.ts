@@ -23,7 +23,10 @@ export function blankOutcome(): ProbeOutcome {
 export function parseHostPort(endpoint: string, defaultPort?: number): { host: string; port: number } | null {
   const trimmed = endpoint.trim();
   const bracket = trimmed.match(/^\[(.+)\]:(\d+)$/);
-  if (bracket) return { host: bracket[1], port: Number(bracket[2]) };
+  if (bracket) {
+    const port = Number(bracket[2]);
+    return port > 0 && port < 65536 ? { host: bracket[1], port } : null;
+  }
   const colonCount = (trimmed.match(/:/g) ?? []).length;
   if (colonCount === 0) {
     return defaultPort ? { host: trimmed, port: defaultPort } : null;
